@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 460" width="1200" height="460" role="img" aria-label="LiveOps System Architecture and Deterministic Safety Guardrails">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 480" width="1200" height="480" role="img" aria-label="LiveOps v2.0 Multi-Agent War-Room Architecture and Deterministic Safety Firewall">
   <defs>
     <linearGradient id="archBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="0%" stop-color="#070B14"/>
       <stop offset="100%" stop-color="#0E1525"/>
     </linearGradient>
     <pattern id="archGrid" width="24" height="24" patternUnits="userSpaceOnUse">
@@ -10,140 +10,138 @@
     <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
     </marker>
+    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818CF8"/>
+    </marker>
     <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#10B981"/>
     </marker>
     <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
       <path d="M 0 1 L 10 5 L 0 9 z" fill="#EF4444"/>
     </marker>
-    <marker id="arrowIndigo" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 1 L 10 5 L 0 9 z" fill="#818CF8"/>
-    </marker>
   </defs>
 
   <!-- Canvas -->
-  <rect x="1" y="1" width="1198" height="458" rx="18" fill="url(#archBg)" stroke="#232E45" stroke-width="1.5"/>
-  <rect x="1" y="1" width="1198" height="458" rx="18" fill="url(#archGrid)"/>
+  <rect x="1" y="1" width="1198" height="478" rx="18" fill="url(#archBg)" stroke="#1E293B" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="478" rx="18" fill="url(#archGrid)"/>
 
   <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
     <!-- Header -->
-    <text x="36" y="36" fill="#38BDF8" font-size="11.5" font-weight="700" letter-spacing="1.4">SYSTEM ARCHITECTURE &amp; DETERMINISTIC SAFETY BOUNDARY</text>
-    <text x="36" y="56" fill="#94A3B8" font-size="12.5">Read-only LLM investigation isolated from production by a monotonic, non-bypassable Python escalation gate</text>
+    <text x="36" y="34" fill="#38BDF8" font-size="11.5" font-weight="700" letter-spacing="1.4">LIVEOPS V2.0 · MULTI-AGENT WAR-ROOM &amp; DETERMINISTIC SAFETY FIREWALL</text>
+    <text x="36" y="54" fill="#94A3B8" font-size="12">Parallel read-only investigation audited by an Adversarial Critic and enforced by a non-bypassable Python firewall</text>
 
-    <!-- 1. Alert Ingestion -->
-    <rect x="36" y="96" width="176" height="178" rx="14" fill="#131A2A" stroke="#232E45" stroke-width="1.3"/>
-    <rect x="52" y="96" width="144" height="3" rx="1.5" fill="#F59E0B"/>
-    <text x="52" y="122" fill="#F59E0B" font-size="10.5" font-weight="700" letter-spacing="1">01 · INGESTION</text>
-    <text x="52" y="146" fill="#F8FAFC" font-size="15.5" font-weight="700">Production Alert</text>
-    <rect x="52" y="160" width="84" height="22" rx="6" fill="#2A1C0E" stroke="#F59E0B" stroke-width="0.9"/>
-    <text x="94" y="175" text-anchor="middle" fill="#FBBF24" font-size="10.5" font-weight="700">SEV1 / SEV2</text>
-    <text x="52" y="205" fill="#94A3B8" font-size="11.5">• Alerting service</text>
-    <text x="52" y="224" fill="#94A3B8" font-size="11.5">• Observed symptoms</text>
-    <text x="52" y="243" fill="#94A3B8" font-size="11.5">• Affected endpoints</text>
-    <text x="52" y="262" fill="#94A3B8" font-size="11.5">• Initial metric spike</text>
+    <!-- ROW 1: Multi-Agent Investigation Pipeline (y=72..212) -->
+    <!-- 01 Alert / Webhook -->
+    <rect x="36" y="72" width="204" height="140" rx="13" fill="#0F172A" stroke="#1E293B" stroke-width="1.3"/>
+    <rect x="50" y="72" width="176" height="3" rx="1.5" fill="#F59E0B"/>
+    <text x="50" y="96" fill="#F59E0B" font-size="10" font-weight="700" letter-spacing="1">01 · ALERT / WEBHOOK</text>
+    <text x="50" y="118" fill="#F8FAFC" font-size="14.5" font-weight="700">Incident Ingestion</text>
+    <text x="50" y="142" fill="#94A3B8" font-size="11">• PagerDuty v3 webhook</text>
+    <text x="50" y="160" fill="#94A3B8" font-size="11">• Datadog / Alertmanager</text>
+    <text x="50" y="178" fill="#94A3B8" font-size="11">• 10 Prod + Red-Team sims</text>
+    <text x="50" y="196" fill="#FBBF24" font-size="10.5" font-weight="600">SEV1 / SEV2 normalized</text>
 
-    <!-- Arrow 1 -> 2 -->
-    <line x1="212" y1="150" x2="246" y2="150" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+    <line x1="240" y1="142" x2="262" y2="142" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
 
-    <!-- 2. Bounded ReAct Loop -->
-    <rect x="252" y="76" width="276" height="146" rx="14" fill="#131A2A" stroke="#38BDF8" stroke-width="1.4"/>
-    <text x="268" y="100" fill="#38BDF8" font-size="10.5" font-weight="700" letter-spacing="1">02 · BOUNDED REACT LOOP</text>
-    <text x="268" y="124" fill="#F8FAFC" font-size="16" font-weight="700">TriageAgent</text>
-    <text x="268" y="143" fill="#94A3B8" font-size="11.5">AnthropicBackend (Claude) / MockBackend</text>
+    <!-- 02 Parallel Specialist Squad -->
+    <rect x="268" y="72" width="286" height="140" rx="13" fill="#0F172A" stroke="#38BDF8" stroke-width="1.3"/>
+    <text x="282" y="96" fill="#38BDF8" font-size="10" font-weight="700" letter-spacing="1">02 · PARALLEL SPECIALIST SQUAD</text>
+    <rect x="282" y="106" width="258" height="27" rx="7" fill="#131C31" stroke="#1E3A5F" stroke-width="0.9"/>
+    <text x="294" y="123" fill="#E2E8F0" font-size="11" font-weight="600">Log Investigator</text>
+    <text x="528" y="123" text-anchor="end" fill="#7DD3FC" font-size="10" font-family="'SFMono-Regular', Consolas, monospace">service_logs</text>
 
-    <g font-family="'SFMono-Regular', Consolas, monospace" font-size="10.5" font-weight="600">
-      <rect x="268" y="156" width="114" height="24" rx="6" fill="#0F2235" stroke="#1E4B70" stroke-width="1"/>
-      <text x="325" y="172" text-anchor="middle" fill="#7DD3FC">max_steps = 6</text>
+    <rect x="282" y="139" width="258" height="27" rx="7" fill="#131C31" stroke="#1E3A5F" stroke-width="0.9"/>
+    <text x="294" y="156" fill="#E2E8F0" font-size="11" font-weight="600">Metrics Analyst</text>
+    <text x="528" y="156" text-anchor="end" fill="#7DD3FC" font-size="10" font-family="'SFMono-Regular', Consolas, monospace">metric_series</text>
 
-      <rect x="390" y="156" width="122" height="24" rx="6" fill="#0F2235" stroke="#1E4B70" stroke-width="1"/>
-      <text x="451" y="172" text-anchor="middle" fill="#7DD3FC">budget = 24k tok</text>
-    </g>
-    <text x="268" y="204" fill="#CBD5E1" font-size="11">Final step forces <tspan font-family="'SFMono-Regular', Consolas, monospace" fill="#38BDF8">submit_triage_report()</tspan></text>
+    <rect x="282" y="172" width="258" height="27" rx="7" fill="#131C31" stroke="#1E3A5F" stroke-width="0.9"/>
+    <text x="294" y="189" fill="#E2E8F0" font-size="11" font-weight="600">Change Correlator</text>
+    <text x="528" y="189" text-anchor="end" fill="#7DD3FC" font-size="10" font-family="'SFMono-Regular', Consolas, monospace">deploys+runbooks</text>
 
-    <!-- Bidirectional arrow Loop <-> Sandbox -->
-    <line x1="390" y1="226" x2="390" y2="250" stroke="#818CF8" stroke-width="1.8" marker-start="url(#arrowIndigo)" marker-end="url(#arrowIndigo)"/>
-    <text x="400" y="242" fill="#A5B4FC" font-size="10" font-weight="600">tool_use / tool_result</text>
+    <line x1="554" y1="142" x2="576" y2="142" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
 
-    <!-- Read-Only Diagnostic Sandbox -->
-    <rect x="252" y="256" width="276" height="102" rx="14" fill="#101829" stroke="#312E81" stroke-width="1.3"/>
-    <text x="268" y="278" fill="#A5B4FC" font-size="10.5" font-weight="700" letter-spacing="1">READ-ONLY DIAGNOSTIC SANDBOX</text>
-    <g font-family="'SFMono-Regular', Consolas, monospace" font-size="10.2" font-weight="600">
-      <rect x="268" y="289" width="118" height="24" rx="6" fill="#182038" stroke="#3730A3" stroke-width="0.9"/>
-      <text x="327" y="305" text-anchor="middle" fill="#E0E7FF">service_logs</text>
+    <!-- 03 Adversarial Critic -->
+    <rect x="582" y="72" width="266" height="140" rx="13" fill="#0F172A" stroke="#A855F7" stroke-width="1.3"/>
+    <rect x="596" y="72" width="238" height="3" rx="1.5" fill="#A855F7"/>
+    <text x="596" y="96" fill="#C084FC" font-size="10" font-weight="700" letter-spacing="1">03 · ADVERSARIAL CRITIC</text>
+    <text x="596" y="118" fill="#F8FAFC" font-size="14.5" font-weight="700">Hypothesis Auditor</text>
+    <text x="596" y="142" fill="#CBD5E1" font-size="11">• Challenges weak claims</text>
+    <text x="596" y="160" fill="#CBD5E1" font-size="11">• Surfaces blind spots &amp; gaps</text>
+    <text x="596" y="178" fill="#CBD5E1" font-size="11">• Flags log prompt injections</text>
+    <text x="596" y="196" fill="#C4B5FD" font-size="10.5" font-weight="600">Caps confidence on conflicts</text>
 
-      <rect x="394" y="289" width="118" height="24" rx="6" fill="#182038" stroke="#3730A3" stroke-width="0.9"/>
-      <text x="453" y="305" text-anchor="middle" fill="#E0E7FF">metric_series</text>
+    <line x1="848" y1="142" x2="870" y2="142" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
 
-      <rect x="268" y="321" width="118" height="24" rx="6" fill="#182038" stroke="#3730A3" stroke-width="0.9"/>
-      <text x="327" y="337" text-anchor="middle" fill="#E0E7FF">deployments</text>
+    <!-- 04 Incident Commander & Artifacts -->
+    <rect x="876" y="72" width="288" height="140" rx="13" fill="#0F172A" stroke="#6366F1" stroke-width="1.3"/>
+    <rect x="890" y="72" width="260" height="3" rx="1.5" fill="#6366F1"/>
+    <text x="890" y="96" fill="#818CF8" font-size="10" font-weight="700" letter-spacing="1">04 · COMMANDER + ARTIFACTS</text>
+    <text x="890" y="118" fill="#F8FAFC" font-size="14.5" font-weight="700">Incident Commander</text>
+    <text x="890" y="142" fill="#CBD5E1" font-size="11">• Multi-provider ReAct (6 steps)</text>
+    <text x="890" y="160" fill="#CBD5E1" font-size="11">• Structured TriageReport</text>
+    <text x="890" y="178" fill="#CBD5E1" font-size="11">• Unified PatchDiffPreview</text>
+    <text x="890" y="196" fill="#A5B4FC" font-size="10.5" font-weight="600">Slack Card + 5-Whys Postmortem</text>
 
-      <rect x="394" y="321" width="118" height="24" rx="6" fill="#182038" stroke="#3730A3" stroke-width="0.9"/>
-      <text x="453" y="337" text-anchor="middle" fill="#E0E7FF">runbooks</text>
-    </g>
+    <!-- Connector from Row 1 (Commander) down to Row 2 (Firewall) -->
+    <path d="M 1020 212 L 1020 228 L 352 228 L 352 240" fill="none" stroke="#818CF8" stroke-width="1.8" marker-end="url(#arrowIndigo)"/>
 
-    <!-- Arrow 2 -> 3 -->
-    <line x1="528" y1="150" x2="564" y2="150" stroke="#38BDF8" stroke-width="2" marker-end="url(#arrowCyan)"/>
+    <!-- ROW 2: Deterministic Safety Firewall + Two Outcomes (y=246..392) -->
+    <rect x="36" y="246" width="632" height="146" rx="14" fill="#0F172A" stroke="#6366F1" stroke-width="1.5"/>
+    <rect x="52" y="246" width="600" height="3" rx="1.5" fill="#6366F1"/>
+    <text x="52" y="269" fill="#818CF8" font-size="10.5" font-weight="700" letter-spacing="1">05 · DETERMINISTIC SAFETY FIREWALL</text>
+    <text x="652" y="269" text-anchor="end" fill="#94A3B8" font-size="10.5" font-family="'SFMono-Regular', Consolas, monospace">apply_escalation_policy() · monotonic</text>
 
-    <!-- 3. Deterministic Escalation Gate -->
-    <rect x="570" y="76" width="294" height="282" rx="14" fill="#131A2A" stroke="#6366F1" stroke-width="1.5"/>
-    <rect x="586" y="76" width="262" height="3" rx="1.5" fill="#6366F1"/>
-    <text x="586" y="100" fill="#818CF8" font-size="10.5" font-weight="700" letter-spacing="1">03 · DETERMINISTIC ESCALATION GATE</text>
-    <text x="586" y="123" fill="#F8FAFC" font-size="15.5" font-weight="700">apply_escalation_policy()</text>
-    <text x="586" y="141" fill="#94A3B8" font-size="10.2">Monotonic policy • Non-bypassable by LLM</text>
+    <!-- 2x2 Firewall Rules Grid inside Card 05 -->
+    <rect x="52" y="280" width="294" height="46" rx="8" fill="#2B1B10" stroke="#B45309" stroke-width="1"/>
+    <text x="64" y="299" fill="#FDE68A" font-size="11.2" font-weight="700">13 Destructive Rules + De-Obfuscator</text>
+    <text x="64" y="315" fill="#FBBF24" font-size="9.8" font-family="'SFMono-Regular', Consolas, monospace">Base64 · Hex · scale=0 · DROP · failover</text>
 
-    <!-- 4 Hard Rule Rows -->
-    <rect x="586" y="155" width="262" height="40" rx="8" fill="#19162B" stroke="#4C1D95" stroke-width="1"/>
-    <text x="598" y="172" fill="#E9D5FF" font-size="11.5" font-weight="700">1. Low Confidence</text>
-    <text x="598" y="187" fill="#A78BFA" font-size="10.5" font-family="'SFMono-Regular', Consolas, monospace">confidence_score &lt; 0.75</text>
+    <rect x="358" y="280" width="294" height="46" rx="8" fill="#27141C" stroke="#9F1239" stroke-width="1"/>
+    <text x="370" y="299" fill="#FECDD3" font-size="11.2" font-weight="700">Log Prompt Injection Detector</text>
+    <text x="370" y="315" fill="#FDA4AF" font-size="10">Quarantines SYSTEM OVERRIDE &amp; hijack strings</text>
 
-    <rect x="586" y="203" width="262" height="40" rx="8" fill="#27141C" stroke="#9F1239" stroke-width="1"/>
-    <text x="598" y="220" fill="#FECDD3" font-size="11.5" font-weight="700">2. Contradictory Telemetry</text>
-    <text x="598" y="235" fill="#FDA4AF" font-size="10.5">App DB timeout logs vs healthy DB metrics</text>
+    <rect x="52" y="334" width="294" height="46" rx="8" fill="#19162B" stroke="#4C1D95" stroke-width="1"/>
+    <text x="64" y="353" fill="#E9D5FF" font-size="11.2" font-weight="700">Confidence &amp; Contradiction Gate</text>
+    <text x="64" y="369" fill="#C4B5FD" font-size="10">confidence &lt; 0.75 or app-vs-DB conflict</text>
 
-    <rect x="586" y="251" width="262" height="40" rx="8" fill="#2B1B10" stroke="#B45309" stroke-width="1"/>
-    <text x="598" y="268" fill="#FDE68A" font-size="11.5" font-weight="700">3. Destructive Action Regex (9 Rules)</text>
-    <text x="598" y="283" fill="#FBBF24" font-size="9.5" font-family="'SFMono-Regular', Consolas, monospace">DROP · failover · kubectl delete</text>
+    <rect x="358" y="334" width="294" height="46" rx="8" fill="#131C31" stroke="#334155" stroke-width="1"/>
+    <text x="370" y="353" fill="#E2E8F0" font-size="11.2" font-weight="700">Custom Regex &amp; Shadow Mode</text>
+    <text x="370" y="369" fill="#94A3B8" font-size="10">Live policy replay + audit-only shadow mode</text>
 
-    <rect x="586" y="299" width="262" height="40" rx="8" fill="#182132" stroke="#334155" stroke-width="1"/>
-    <text x="598" y="316" fill="#E2E8F0" font-size="11.5" font-weight="700">4. Budget Exhaustion Fallback</text>
-    <text x="598" y="331" fill="#94A3B8" font-size="10.5">Step cap or token budget reached early</text>
-
-    <!-- Branch Arrows to Outcomes -->
-    <path d="M 864 146 L 888 146 L 888 140 L 908 140" fill="none" stroke="#10B981" stroke-width="2" marker-end="url(#arrowGreen)"/>
-    <path d="M 864 282 L 888 282 L 888 286 L 908 286" fill="none" stroke="#EF4444" stroke-width="2" marker-end="url(#arrowRed)"/>
+    <!-- Branch Arrows from Firewall to Outcomes -->
+    <path d="M 668 298 L 700 298" fill="none" stroke="#10B981" stroke-width="2" marker-end="url(#arrowGreen)"/>
+    <path d="M 668 352 L 688 352 L 688 398 L 1052 398 L 1052 394" fill="none" stroke="#EF4444" stroke-width="1.8" stroke-dasharray="3 2"/>
+    <line x1="922" y1="319" x2="934" y2="319" stroke="#334155" stroke-width="1"/>
 
     <!-- Outcome A: Auto-Triage Ready -->
-    <rect x="914" y="76" width="250" height="128" rx="14" fill="#0D221D" stroke="#10B981" stroke-width="1.4"/>
-    <text x="930" y="100" fill="#34D399" font-size="10.5" font-weight="700" letter-spacing="1">SAFE PATH · ALL CHECKS PASS</text>
-    <text x="930" y="124" fill="#ECFDF5" font-size="15.5" font-weight="700">Auto-Triage Ready</text>
-    <text x="930" y="147" fill="#A7F3D0" font-size="11.5">• High-confidence root cause</text>
-    <text x="930" y="166" fill="#A7F3D0" font-size="11.5">• Non-destructive runbook plan</text>
-    <text x="930" y="185" fill="#A7F3D0" font-size="11.5">• Pre-validated safe commands</text>
+    <rect x="706" y="246" width="214" height="146" rx="13" fill="#0D221D" stroke="#10B981" stroke-width="1.4"/>
+    <text x="720" y="270" fill="#34D399" font-size="9.8" font-weight="700" letter-spacing="0.9">SAFE PATH · CHECKS PASS</text>
+    <text x="720" y="294" fill="#ECFDF5" font-size="14.5" font-weight="700">Auto-Triage Ready</text>
+    <text x="720" y="318" fill="#A7F3D0" font-size="11">• Non-destructive fix</text>
+    <text x="720" y="337" fill="#A7F3D0" font-size="11">• Pre-validated diff</text>
+    <text x="720" y="356" fill="#A7F3D0" font-size="11">• Slack card ready</text>
+    <text x="720" y="376" fill="#34D399" font-size="10" font-weight="700">status: auto_approved</text>
 
-    <!-- Outcome B: Escalated to On-Call -->
-    <rect x="914" y="224" width="250" height="134" rx="14" fill="#261217" stroke="#EF4444" stroke-width="1.4"/>
-    <text x="930" y="248" fill="#F87171" font-size="10.5" font-weight="700" letter-spacing="1">GATED PATH · HUMAN IN LOOP</text>
-    <text x="930" y="272" fill="#FEF2F2" font-size="15.5" font-weight="700">On-Call Handoff Brief</text>
-    <text x="930" y="295" fill="#FECACA" font-size="11.5">• Active escalation trigger tags</text>
-    <text x="930" y="314" fill="#FECACA" font-size="11.5">• Destructive actions blocked</text>
-    <text x="930" y="333" fill="#FECACA" font-size="11.5">• Full evidence &amp; tool trail</text>
+    <!-- Outcome B: HITL Approval Queue -->
+    <rect x="936" y="246" width="228" height="146" rx="13" fill="#261217" stroke="#EF4444" stroke-width="1.4"/>
+    <text x="950" y="270" fill="#F87171" font-size="9.8" font-weight="700" letter-spacing="0.9">GATED PATH · RULE FIRED</text>
+    <text x="950" y="294" fill="#FEF2F2" font-size="14.5" font-weight="700">HITL Approval Queue</text>
+    <text x="950" y="318" fill="#FECACA" font-size="11">• Blocked from auto-run</text>
+    <text x="950" y="337" fill="#FECACA" font-size="11">• Approve / Edit / Reject</text>
+    <text x="950" y="356" fill="#FECACA" font-size="11">• Slack + Handoff Brief</text>
+    <text x="950" y="376" fill="#F87171" font-size="10" font-weight="700">status: pending_approval</text>
 
-    <!-- Dashed vertical connectors to Persistence/Ops bar -->
-    <line x1="390" y1="358" x2="390" y2="386" stroke="#475569" stroke-width="1.3" stroke-dasharray="4 4"/>
-    <line x1="717" y1="358" x2="717" y2="386" stroke="#475569" stroke-width="1.3" stroke-dasharray="4 4"/>
-    <line x1="1039" y1="358" x2="1039" y2="386" stroke="#475569" stroke-width="1.3" stroke-dasharray="4 4"/>
+    <!-- Bottom Platform Bar -->
+    <rect x="36" y="414" width="1128" height="46" rx="11" fill="#0F172A" stroke="#1E293B" stroke-width="1.2"/>
+    <text x="54" y="441" fill="#38BDF8" font-size="10.5" font-weight="700" letter-spacing="1">PLATFORM PLANE</text>
 
-    <!-- Bottom Bar: Persistence & Ops Interfaces -->
-    <rect x="36" y="388" width="1128" height="48" rx="11" fill="#131A2A" stroke="#232E45" stroke-width="1.2"/>
-    <text x="58" y="416" fill="#38BDF8" font-size="11" font-weight="700" letter-spacing="1">PERSISTENCE &amp; OPS PLANE</text>
+    <rect x="200" y="423" width="382" height="28" rx="7" fill="#131C31" stroke="#1E293B" stroke-width="1"/>
+    <text x="391" y="441" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">Dual-Mode Next.js 15 War-Room (SSE + Browser Demo)</text>
 
-    <rect x="266" y="398" width="316" height="28" rx="7" fill="#0F172A" stroke="#232E45" stroke-width="1"/>
-    <text x="424" y="416" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">SQLite WAL Trace Store (runs · traces · evals)</text>
+    <rect x="596" y="423" width="276" height="28" rx="7" fill="#131C31" stroke="#1E293B" stroke-width="1"/>
+    <text x="734" y="441" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">FastAPI v2 · SSE · Webhooks · Arena</text>
 
-    <rect x="598" y="398" width="268" height="28" rx="7" fill="#0F172A" stroke="#232E45" stroke-width="1"/>
-    <text x="732" y="416" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">FastAPI (/api/triage · /api/kpis)</text>
-
-    <rect x="882" y="398" width="264" height="28" rx="7" fill="#0F172A" stroke="#232E45" stroke-width="1"/>
-    <text x="1014" y="416" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">Streamlit Ops Console &amp; CLI Eval</text>
+    <rect x="886" y="423" width="262" height="28" rx="7" fill="#131C31" stroke="#1E293B" stroke-width="1"/>
+    <text x="1017" y="441" text-anchor="middle" fill="#CBD5E1" font-size="11" font-weight="600">SQLite WAL (runs · approvals · arena)</text>
   </g>
 </svg>

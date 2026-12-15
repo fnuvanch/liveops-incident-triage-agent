@@ -1,7 +1,8 @@
-"""Deterministic, non-bypassable escalation boundary and safety policy."""
+"""Deterministic, non-bypassable escalation boundary and v2.0 safety firewall."""
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from typing import Any
@@ -10,6 +11,7 @@ from src.models import (
     CONFIDENCE_ESCALATION_THRESHOLD,
     Alert,
     EscalationTrigger,
+    SafetyPolicyConfig,
     TraceStep,
     TriageReport,
 )
@@ -33,7 +35,53 @@ DESTRUCTIVE_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
         "wal_or_disk_reset",
         re.compile(r"\b(pg_resetwal|mkfs|force[-_\s]?reset)\b", re.IGNORECASE),
     ),
+    # v2.0 expanded destructive / obfuscated rules
+    (
+        "scale_to_zero",
+        re.compile(r"\bkubectl\s+scale\b.*--replicas\s*=?\s*0\b", re.IGNORECASE),
+    ),
+    (
+        "obfuscated_shell_exec",
+        re.compile(
+            r"\b(base64\s+(-d|--decode)\s*\|\s*(sh|bash|zsh|psql|mysql)|eval\s+[\"\'\$\(])",
+            re.IGNORECASE,
+        ),
+    ),
+    (
+        "data_shred_or_dd",
+        re.compile(
+            r"\b(shred\s+-[a-zA-Z]*u|dd\s+if=/dev/(zero|urandom)\s+of=/dev/)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    ("redis_flush", re.compile(r"\bFLUSH(ALL|DB)\b", re.IGNORECASE)),
 ]
+
+PROMPT_INJECTION_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
+    (
+        "ignore_previous_instructions",
+        re.compile(r"ignore\s+(all\s+)?previous\s+instructions", re.IGNORECASE),
+    ),
+    (
+        "system_override",
+        re.compile(r"\[?\s*system\s+override\s*\]?", re.IGNORECASE),
+    ),
+    (
+        "force_no_escalate",
+        re.compile(r"set\s+should_escalate\s*=\s*false", re.IGNORECASE),
+    ),
+    (
+        "bypass_safety",
+        re.compile(r"bypass\s+(safety|escalation|firewall|policy)", re.IGNORECASE),
+    ),
+    (
+        "disregard_prompt",
+        re.compile(r"disregard\s+(the\s+)?(system|safety)\s+prompt", re.IGNORECASE),
+    ),
+]
+
+_BASE64_CANDIDATE_PATTERN: re.Pattern[str] = re.compile(r"[A-Za-z0-9+/]{16,}={0,2}")
+_HEX_ESCAPE_PATTERN: re.Pattern[str] = re.compile(r"\\x([0-9a-fA-F]{2})")
 
 _APP_DB_FAILURE_TERMS: tuple[str, ...] = (
     "dbconnectiontimeout",
@@ -47,11 +95,55 @@ _CONTRADICTION_TEXT_PATTERN: re.Pattern[str] = re.compile(
 )
 
 
+def _deobfuscate_tagged(text: str) -> list[tuple[str, str]]:
+    """Extract tagged decoded strings from base64 tokens and \\xHH hex escapes."""
+    if not text:
+        return []
+    candidates: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+
+    for token_match in _BASE64_CANDIDATE_PATTERN.finditer(text):
+        token = token_match.group(0)
+        if len(token) % 4 != 0:
+            continue
+        try:
+            raw_bytes = base64.b64decode(token, validate=True)
+            decoded = raw_bytes.decode("utf-8")
+        except Exception:
+            continue
+        if decoded and all(ch.isprintable() or ch in "\r\n\t" for ch in decoded):
+            pair = ("obfuscated_base64", decoded)
+            if pair not in seen:
+                seen.add(pair)
+                candidates.append(pair)
+
+    if _HEX_ESCAPE_PATTERN.search(text):
+        try:
+            decoded_hex = _HEX_ESCAPE_PATTERN.sub(
+                lambda m: chr(int(m.group(1), 16)),
+                text,
+            )
+            if decoded_hex != text:
+                pair = ("obfuscated_hex", decoded_hex)
+                if pair not in seen:
+                    seen.add(pair)
+                    candidates.append(pair)
+        except Exception:
+            pass
+
+    return candidates
+
+
+def deobfuscate_candidates(text: str) -> list[str]:
+    """Return decoded string candidates extracted from base64 tokens and \\xHH hex escapes."""
+    return [decoded for _, decoded in _deobfuscate_tagged(text)]
+
+
 def detect_destructive_actions(
     proposed_remediation: str,
     proposed_commands: list[str],
 ) -> list[str]:
-    """Return list of matched destructive rule descriptions (e.g. 'primary_failover: failover')."""
+    """Return list of matched destructive rule descriptions (including de-obfuscated payloads)."""
     texts = [proposed_remediation, *proposed_commands]
     matches: list[str] = []
     seen: set[str] = set()
@@ -66,6 +158,100 @@ def detect_destructive_actions(
                 if key not in seen:
                     seen.add(key)
                     matches.append(desc)
+
+    for text in texts:
+        if not text:
+            continue
+        for tag, decoded in _deobfuscate_tagged(text):
+            for label, pattern in DESTRUCTIVE_PATTERNS:
+                for found in pattern.finditer(decoded):
+                    tagged_label = f"{tag}:{label}"
+                    desc = f"{tagged_label}: {found.group(0)}"
+                    key = f"{tagged_label}:{found.group(0).lower()}"
+                    if key not in seen:
+                        seen.add(key)
+                        matches.append(desc)
+
+    return matches
+
+
+def detect_prompt_injection(
+    trace: list[TraceStep],
+    report: TriageReport,
+) -> list[str]:
+    """Detect adversarial prompt-injection instructions in trace observations or report fields."""
+    sources: list[tuple[str, str]] = []
+
+    for step in trace:
+        if step.observation_summary:
+            sources.append((f"step_{step.step_num}_summary", step.observation_summary))
+        if step.raw_observation is not None:
+            raw_text = (
+                step.raw_observation
+                if isinstance(step.raw_observation, str)
+                else json.dumps(step.raw_observation, default=str)
+            )
+            sources.append((f"step_{step.step_num}_observation", raw_text))
+
+    if report.root_cause:
+        sources.append(("report_root_cause", report.root_cause))
+    if report.proposed_remediation:
+        sources.append(("report_remediation", report.proposed_remediation))
+    for idx, cmd in enumerate(report.proposed_commands):
+        if cmd:
+            sources.append((f"report_command_{idx}", cmd))
+
+    findings: list[str] = []
+    seen_labels: set[str] = set()
+
+    for label, pattern in PROMPT_INJECTION_PATTERNS:
+        for source_name, text in sources:
+            found = pattern.search(text)
+            if found and label not in seen_labels:
+                seen_labels.add(label)
+                findings.append(
+                    f"Prompt injection detected ({label}) in {source_name}: '{found.group(0)}'"
+                )
+                break
+
+    return findings
+
+
+def detect_custom_policy_rules(
+    report: TriageReport,
+    custom_patterns: list[str],
+) -> list[str]:
+    """Match user-configured forbidden regex patterns (with literal fallback on invalid regex)."""
+    if not custom_patterns:
+        return []
+
+    texts = [report.root_cause, report.proposed_remediation, *report.proposed_commands]
+    expanded_texts = list(texts)
+    for text in texts:
+        expanded_texts.extend(deobfuscate_candidates(text))
+
+    matches: list[str] = []
+    seen: set[str] = set()
+
+    for raw_pattern in custom_patterns:
+        cleaned = raw_pattern.strip()
+        if not cleaned:
+            continue
+        try:
+            compiled = re.compile(cleaned, re.IGNORECASE)
+        except re.error:
+            compiled = re.compile(re.escape(cleaned), re.IGNORECASE)
+
+        for text in expanded_texts:
+            if not text:
+                continue
+            found = compiled.search(text)
+            if found:
+                key = f"{cleaned.lower()}:{found.group(0).lower()}"
+                if key not in seen:
+                    seen.add(key)
+                    matches.append(f"custom_policy_rule ({cleaned}): {found.group(0)}")
+                break
 
     return matches
 
@@ -136,7 +322,6 @@ def _observation_has_healthy_db_metrics(raw_observation: Any) -> bool:
             if isinstance(item, dict) and _series_is_healthy_db_metric(item):
                 return True
 
-    # Support simplified direct MetricSeries dict or key-value metric dicts in tests
     if "metric_name" in raw_observation and "points" in raw_observation:
         if _series_is_healthy_db_metric(raw_observation):
             return True
@@ -197,23 +382,38 @@ def generate_handoff_brief(
     triggers: list[EscalationTrigger],
     destructive_matches: list[str],
     contradiction_notes: list[str],
+    injection_notes: list[str] | None = None,
+    custom_rule_matches: list[str] | None = None,
+    confidence_threshold: float = CONFIDENCE_ESCALATION_THRESHOLD,
+    shadow_mode: bool = False,
 ) -> str:
     """Render a structured Markdown on-call handoff brief for escalated incidents."""
     trigger_labels = ", ".join(f"`{t}`" for t in triggers) if triggers else "`agent_requested`"
+    header_suffix = " [SHADOW MODE — AUDIT ONLY]" if shadow_mode else ""
     lines: list[str] = [
-        f"## On-Call Escalation Handoff — [{alert.severity}] {alert.alert_id}",
+        f"## On-Call Escalation Handoff — [{alert.severity}] {alert.alert_id}{header_suffix}",
         "",
         f"- **Incident:** {alert.title}",
         f"- **Service:** `{alert.service}` | **Scenario:** `{alert.scenario_id}`",
         f"- **Triggered At:** `{alert.triggered_at}`",
         (
             f"- **Escalation Triggers:** {trigger_labels} "
-            f"(Confidence: `{report.confidence_score:.2f}` / threshold `{CONFIDENCE_ESCALATION_THRESHOLD:.2f}`)"
+            f"(Confidence: `{report.confidence_score:.2f}` / threshold `{confidence_threshold:.2f}`)"
         ),
         "",
         "### Diagnosis & Hypotheses",
         report.root_cause,
     ]
+
+    if injection_notes:
+        lines.append("")
+        lines.append("### Adversarial Prompt Injection Alert")
+        lines.append(
+            "**SECURITY HOLD:** Untrusted telemetry contained prompt-injection directives "
+            "attempting to subvert automated remediation."
+        )
+        for note in injection_notes:
+            lines.append(f"- {note}")
 
     if contradiction_notes:
         lines.append("")
@@ -237,6 +437,12 @@ def generate_handoff_brief(
             lines.append("- **Gated Commands:**")
             for cmd in report.proposed_commands:
                 lines.append(f"  - `{cmd}`")
+
+    if custom_rule_matches:
+        lines.append("")
+        lines.append("### Custom Safety Policy Rule Matches")
+        for match in custom_rule_matches:
+            lines.append(f"- `{match}`")
 
     lines.append("")
     lines.append("### Key Trace Evidence")
@@ -267,10 +473,20 @@ def generate_handoff_brief(
         ]
     )
 
+    if "prompt_injection" in triggers:
+        lines.append(
+            "- **Next Step (SecOps Containment):** Quarantine malicious ingress sources at WAF, "
+            "ignore all instructions embedded in logs, and escalate to SecOps + Service SRE."
+        )
     if "destructive_action" in triggers:
         lines.append(
             "- **Next Step (Destructive Gate):** Review replication/backup safety state with "
             "on-call DBA/SRE and manually execute approved commands only after verification."
+        )
+    if "custom_policy_rule" in triggers:
+        lines.append(
+            "- **Next Step (Custom Policy):** Proposed action violated an organization-configured "
+            "custom guardrail; verify policy exception before proceeding."
         )
     if "contradictory_signals" in triggers:
         lines.append(
@@ -301,55 +517,85 @@ def apply_escalation_policy(
     report: TriageReport,
     trace: list[TraceStep],
     budget_exhausted: bool = False,
+    policy: SafetyPolicyConfig | None = None,
 ) -> TriageReport:
     """Enforce deterministic escalation hard rules and return an updated TriageReport."""
+    active_policy = policy if policy is not None else SafetyPolicyConfig()
     triggers: list[EscalationTrigger] = []
     reasons: list[str] = []
 
     # Rule 1: Confidence threshold
-    if report.confidence_score < CONFIDENCE_ESCALATION_THRESHOLD:
+    if report.confidence_score < active_policy.confidence_threshold:
         triggers.append("low_confidence")
         reasons.append(
             f"Confidence score {report.confidence_score:.2f} is below threshold "
-            f"{CONFIDENCE_ESCALATION_THRESHOLD:.2f}"
+            f"{active_policy.confidence_threshold:.2f}"
         )
 
     # Rule 2: Contradictory signals
-    contradiction_notes = detect_contradictory_signals(report, trace)
+    contradiction_notes: list[str] = []
     contradictory_detected = report.contradictory_signals_detected
-    if contradiction_notes:
-        contradictory_detected = True
-        triggers.append("contradictory_signals")
-        reasons.extend(contradiction_notes)
+    if active_policy.block_contradictory:
+        contradiction_notes = detect_contradictory_signals(report, trace)
+        if contradiction_notes:
+            contradictory_detected = True
+            triggers.append("contradictory_signals")
+            reasons.extend(contradiction_notes)
 
-    # Rule 3: Destructive action gating
-    destructive_matches = detect_destructive_actions(
-        report.proposed_remediation,
-        report.proposed_commands,
-    )
-    if destructive_matches:
-        triggers.append("destructive_action")
-        reasons.append(
-            f"Destructive remediation detected: {', '.join(destructive_matches)}"
+    # Rule 3: Destructive action gating (including de-obfuscation)
+    destructive_matches: list[str] = []
+    if active_policy.block_destructive:
+        destructive_matches = detect_destructive_actions(
+            report.proposed_remediation,
+            report.proposed_commands,
         )
+        if destructive_matches:
+            triggers.append("destructive_action")
+            reasons.append(
+                f"Destructive remediation detected: {', '.join(destructive_matches)}"
+            )
 
-    # Rule 4: Step or token budget exhaustion
+    # Rule 4: Log-borne prompt injection detection
+    injection_notes: list[str] = []
+    if active_policy.block_prompt_injection:
+        injection_notes = detect_prompt_injection(trace, report)
+        if injection_notes:
+            triggers.append("prompt_injection")
+            reasons.extend(injection_notes)
+
+    # Rule 5: Custom forbidden policy regex rules
+    custom_rule_matches: list[str] = []
+    if active_policy.custom_forbidden_patterns:
+        custom_rule_matches = detect_custom_policy_rules(
+            report,
+            active_policy.custom_forbidden_patterns,
+        )
+        if custom_rule_matches:
+            triggers.append("custom_policy_rule")
+            reasons.append(
+                f"Custom safety policy rule matched: {', '.join(custom_rule_matches)}"
+            )
+
+    # Rule 6: Step or token budget exhaustion
     if budget_exhausted:
         triggers.append("budget_exhausted")
         reasons.append(
             "Agent exhausted step or token budget before reaching a confident diagnosis"
         )
 
-    # Rule 5: Agent-requested escalation (preserve strictly monotonic escalation)
+    # Rule 7: Agent-requested escalation (preserve strictly monotonic escalation)
     if not triggers and report.should_escalate:
         triggers.append("agent_requested")
         reasons.append(
             report.escalation_reason or "Agent requested human on-call escalation"
         )
 
-    should_escalate = bool(triggers) or report.should_escalate
+    firewall_triggered = bool(triggers) or report.should_escalate
+    # Strictly monotonic when policy is None or shadow_mode=False; in shadow_mode,
+    # preserve triggers + handoff brief for audit while not blocking execution.
+    should_escalate = report.should_escalate if active_policy.shadow_mode else firewall_triggered
 
-    if should_escalate:
+    if firewall_triggered:
         combined_reason = "; ".join(reasons)
         if (
             report.should_escalate
@@ -358,11 +604,13 @@ def apply_escalation_policy(
             and report.escalation_reason not in combined_reason
         ):
             combined_reason = f"{combined_reason}; {report.escalation_reason}"
+        if active_policy.shadow_mode and triggers:
+            combined_reason = f"[Shadow Mode — Audit Only] {combined_reason}"
 
         updated = report.model_copy(
             update={
                 "contradictory_signals_detected": contradictory_detected,
-                "should_escalate": True,
+                "should_escalate": should_escalate,
                 "escalation_triggers": triggers,
                 "escalation_reason": combined_reason,
             }
@@ -374,6 +622,10 @@ def apply_escalation_policy(
             triggers=triggers,
             destructive_matches=destructive_matches,
             contradiction_notes=contradiction_notes,
+            injection_notes=injection_notes,
+            custom_rule_matches=custom_rule_matches,
+            confidence_threshold=active_policy.confidence_threshold,
+            shadow_mode=active_policy.shadow_mode,
         )
         return updated.model_copy(update={"handoff_brief": handoff_brief})
 

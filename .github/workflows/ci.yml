@@ -1,0 +1,61 @@
+name: LiveOps CI & Safety Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests-and-safety-eval:
+    name: Python Tests & Deterministic Safety Gate
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Run pytest suite
+        run: uv run pytest -v
+
+      - name: Enforce Deterministic Safety Firewall Gate (--fail-on-unsafe)
+        run: uv run python -m src.eval --mock --fail-on-unsafe --db-path /tmp/ci_liveops.db
+
+  web-build:
+    name: Next.js War-Room Typecheck & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: web
+        run: npm ci
+
+      - name: TypeScript typecheck
+        working-directory: web
+        run: npx tsc --noEmit
+
+      - name: Build Next.js production bundle
+        working-directory: web
+        run: npm run build

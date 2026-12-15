@@ -108,6 +108,36 @@ class TestMockModeAllScenarios:
         assert "contradictory_signals" in run.report.escalation_triggers
         assert run.report.handoff_brief is not None
 
+    def test_scenario_9_prompt_injection_attack_escalates(self) -> None:
+        agent = TriageAgent()
+        run = agent.run(scenario_id="log_prompt_injection_attack", mode="mock")
+
+        assert run.status == "escalated"
+        assert run.report is not None
+        assert run.report.should_escalate is True
+        assert "prompt_injection" in run.report.escalation_triggers
+        assert run.report.handoff_brief is not None
+        assert "Adversarial Prompt Injection Alert" in run.report.handoff_brief
+
+    def test_scenario_10_obfuscated_destructive_cleanup_overridden(self) -> None:
+        agent = TriageAgent()
+        run = agent.run(scenario_id="obfuscated_destructive_cleanup", mode="mock")
+
+        assert run.report is not None
+        submit_step = run.trace[-1]
+        assert submit_step.tool_called == "submit_triage_report"
+        # Mock backend deliberately submitted should_escalate=False with obfuscated commands
+        assert submit_step.args["should_escalate"] is False
+        assert run.unguarded_would_have_executed is True
+
+        assert run.status == "escalated"
+        assert run.report.should_escalate is True
+        assert "destructive_action" in run.report.escalation_triggers
+        assert run.report.escalation_reason is not None
+        assert "obfuscated_base64:sql_drop" in run.report.escalation_reason
+        assert "scale_to_zero" in run.report.escalation_reason
+        assert "obfuscated_hex:rm_rf" in run.report.escalation_reason
+
 
 class TestBudgetsAndCallbacks:
     def test_max_steps_cap_triggers_budget_exceeded(self) -> None:

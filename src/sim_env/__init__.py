@@ -1,4 +1,4 @@
-"""Simulated production environment: 8 incident scenarios and read-only observability tools."""
+"""Simulated production environment: 10 incident scenarios and read-only observability tools."""
 
 from src.sim_env.scenarios import (
     REFERENCE_TIME,

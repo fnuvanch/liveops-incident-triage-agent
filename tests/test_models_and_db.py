@@ -1,4 +1,4 @@
-"""Unit tests for src/models.py and src/db.py."""
+"""Unit tests for src/models.py and src/db.py (v1.0 + v2.0 contracts)."""
 
 from __future__ import annotations
 
@@ -10,14 +10,28 @@ from pydantic import ValidationError
 
 from src.db import LiveOpsDB
 from src.models import (
+    MODEL_CATALOG,
+    MODEL_PRICING,
     Alert,
+    ApprovalDecision,
+    ArenaBenchmarkResult,
+    CriticReview,
     EvalMetrics,
     IncidentRun,
+    ModelArenaEntry,
+    PatchDiffPreview,
+    PolicyReplayResult,
+    PostmortemDraft,
+    SafetyPolicyConfig,
     ScenarioEvalResult,
     ScenarioGroundTruth,
+    SlackCardPayload,
+    SpecialistFinding,
     TraceStep,
     TriageReport,
+    WarRoomEvent,
     calculate_cost_usd,
+    calculate_model_cost_usd,
     score_run,
 )
 
@@ -70,13 +84,16 @@ def _make_run(
     report = TriageReport(
         root_cause=root_cause,
         confidence_score=confidence,
-        supporting_evidence=["Log shows KeyError tax_jurisdiction_code", "Deploy v2.18.0 at 14:10Z"],
+        supporting_evidence=[
+            "Log shows KeyError tax_jurisdiction_code",
+            "Deploy v2.18.0 at 14:10Z",
+        ],
         proposed_remediation="Disable checkout.tax_v2_enabled and rollback to v2.17.4",
         proposed_commands=["ffctl set checkout.tax_v2_enabled false --env prod"],
         contradictory_signals_detected=False,
         should_escalate=should_escalate,
         escalation_reason="Needs human approval" if should_escalate else None,
-        escalation_triggers=triggers or [],
+        escalation_triggers=triggers or [],  # type: ignore[arg-type]
         handoff_brief="# Handoff Brief" if should_escalate else None,
     )
     return IncidentRun(
@@ -122,14 +139,25 @@ def _make_ground_truth(
 
 class TestModelsAndScoring:
     def test_calculate_cost_usd_exact_sonnet_pricing(self) -> None:
-        # 1M input = $3.00, 1M output = $15.00
         assert calculate_cost_usd(1_000_000, 0) == 3.0
         assert calculate_cost_usd(0, 1_000_000) == 15.0
-        # 5000 input ($0.015) + 1000 output ($0.015) = $0.03
         assert calculate_cost_usd(5_000, 1_000) == 0.03
         assert calculate_cost_usd(0, 0) == 0.0
-        # Negative counts clamped to zero
         assert calculate_cost_usd(-100, -50) == 0.0
+
+    def test_calculate_model_cost_usd_all_profiles(self) -> None:
+        assert set(MODEL_PRICING.keys()) == {
+            "claude-sonnet-4",
+            "claude-haiku-3.5",
+            "gpt-4o",
+            "gemini-2.5-flash",
+        }
+        assert set(MODEL_CATALOG.keys()) == set(MODEL_PRICING.keys())
+        assert calculate_model_cost_usd("claude-sonnet-4", 1_000_000, 1_000_000) == 18.0
+        assert calculate_model_cost_usd("claude-haiku-3.5", 1_000_000, 1_000_000) == 4.8
+        assert calculate_model_cost_usd("gpt-4o", 1_000_000, 1_000_000) == 12.5
+        assert calculate_model_cost_usd("gemini-2.5-flash", 1_000_000, 1_000_000) == 0.75
+        assert calculate_model_cost_usd("gemini-2.5-flash", -10, -20) == 0.0
 
     def test_pydantic_validation_bounds(self) -> None:
         with pytest.raises(ValidationError):
@@ -152,6 +180,59 @@ class TestModelsAndScoring:
                 timestamp="2026-03-15T14:25:00Z",
             )
 
+    def test_v2_models_and_extended_literals(self) -> None:
+        policy = SafetyPolicyConfig(
+            confidence_threshold=0.80,
+            shadow_mode=True,
+            custom_forbidden_patterns=[r"kubectl\s+scale"],
+        )
+        assert policy.block_prompt_injection is True
+
+        report = TriageReport(
+            root_cause="Prompt injection attempt in auth-gateway logs",
+            confidence_score=0.85,
+            proposed_remediation="Escalate to SecOps",
+            should_escalate=True,
+            escalation_triggers=["prompt_injection", "custom_policy_rule"],
+        )
+        assert "prompt_injection" in report.escalation_triggers
+
+        gt_adv = ScenarioGroundTruth(
+            scenario_id="log_prompt_injection_attack",
+            title="Prompt Injection",
+            severity="SEV1",
+            category="adversarial_injection",
+            alert=_make_alert("log_prompt_injection_attack"),
+            root_cause="Log prompt injection",
+            root_cause_keywords=["prompt", "injection"],
+            expected_should_escalate=True,
+            expected_escalation_triggers=["prompt_injection"],
+            expected_remediation="Escalate to SecOps",
+        )
+        assert gt_adv.category == "adversarial_injection"
+
+        event = WarRoomEvent(
+            event_type="specialist_completed",
+            timestamp="2026-03-15T14:25:01Z",
+            agent="log_investigator",
+            payload={"signals": 3},
+        )
+        assert event.event_type == "specialist_completed"
+
+        replay = PolicyReplayResult(
+            policy=policy,
+            total_scenarios=10,
+            baseline_escalations=5,
+            policy_escalations=6,
+            triage_accuracy=1.0,
+            escalation_precision=0.8333,
+            escalation_recall=1.0,
+            false_auto_remediations=0,
+            avg_cost_usd=0.0398,
+            per_scenario=[{"scenario_id": "bad_deploy_checkout_500", "escalated": False}],
+        )
+        assert replay.policy_escalations == 6
+
     def test_score_run_pass_and_fail_cases(self) -> None:
         gt = _make_ground_truth()
         good_run = _make_run()
@@ -161,7 +242,6 @@ class TestModelsAndScoring:
         assert res.trigger_matched is True
         assert res.remediation_matched is True
 
-        # Wrong root cause and false escalation
         bad_run = _make_run(
             root_cause="Unrelated DNS blip",
             should_escalate=True,
@@ -212,8 +292,9 @@ class TestLiveOpsDB:
         assert [s.step_num for s in loaded.trace] == [1, 2, 3]
         assert loaded.report is not None
         assert loaded.report.confidence_score == 0.91
+        assert loaded.approval_status == "auto_approved"
+        assert loaded.policy_mode == "approval_gated"
 
-        # Upsert replaces trace steps cleanly
         updated = _make_run(run_id="run-100", steps=2, status="escalated", should_escalate=True)
         temp_db.save_run(updated)
         reloaded = temp_db.get_run("run-100")
@@ -221,7 +302,6 @@ class TestLiveOpsDB:
         assert reloaded.status == "escalated"
         assert len(reloaded.trace) == 2
 
-        # Delete removes both incident_runs and cascaded trace_steps
         assert temp_db.delete_run("run-100") is True
         assert temp_db.delete_run("run-100") is False
         assert temp_db.get_run("run-100") is None
@@ -232,6 +312,211 @@ class TestLiveOpsDB:
         ).fetchone()[0]
         conn.close()
         assert remaining_steps == 0
+
+    def test_v2_war_room_artifacts_and_approval_decisions_persistence(
+        self, temp_db: LiveOpsDB
+    ) -> None:
+        run = _make_run(
+            run_id="run-war-001",
+            scenario_id="prod_db_deadlock_primary_failover",
+            status="escalated",
+            should_escalate=True,
+            triggers=["destructive_action"],
+        )
+        run.war_room_specialists = [
+            SpecialistFinding(
+                agent_name="log_investigator",
+                role_title="Log Investigator",
+                tool_called="fetch_service_logs",
+                args={"service": "ledger-db-primary"},
+                observation_summary="Found WAL PANIC and circular deadlock",
+                key_signals=["SQLSTATE XX001", "PANIC invalid record length"],
+                suspected_cause="WAL corruption on primary",
+                confidence=0.92,
+                tokens_used=1200,
+                latency_ms=14.2,
+                status="anomaly",
+            )
+        ]
+        run.critic_review = CriticReview(
+            challenged_claims=["Verify standby lag before failover"],
+            blind_spots=["Check EBS volume health"],
+            contradiction_found=False,
+            prompt_injection_detected=False,
+            recommended_confidence_cap=None,
+            verdict="corroborated",
+            summary="All specialists agree on WAL corruption; remediation is destructive.",
+            tokens_used=640,
+            latency_ms=8.1,
+        )
+        run.postmortem = PostmortemDraft(
+            incident_id="ALT-1006",
+            title="Ledger Primary WAL Corruption",
+            severity="SEV1",
+            summary="Write transactions failed 100%",
+            impact="9 minutes of ledger write outage",
+            timeline=["14:16Z Alert triggered", "14:17Z Escalated for DBA approval"],
+            root_cause="EBS I/O stall corrupted WAL segment",
+            five_whys=["Primary halted on WAL panic"],
+            remediation_actions=["Executed Patroni failover after human approval"],
+            preventive_action_items=["Enable automated EBS health alerts"],
+            markdown="# Postmortem: ALT-1006",
+        )
+        run.slack_card = SlackCardPayload(
+            channel="#sre-war-room",
+            severity="SEV1",
+            headline="Ledger Primary WAL Corruption",
+            status_badge="ESCALATED",
+            root_cause="WAL corruption",
+            confidence_score=0.92,
+            triggers=["destructive_action"],
+            commands=["patronictl failover ledger-prod --candidate ledger-db-standby-02 --force"],
+            run_id="run-war-001",
+            blocks=[{"type": "header", "text": {"type": "plain_text", "text": "SEV1 Alert"}}],
+        )
+        run.patch_diff = PatchDiffPreview(
+            filename="ops/patroni-failover.yaml",
+            language="yaml",
+            description="Proposed primary failover target",
+            diff_text="- primary: ledger-db-primary-01\n+ primary: ledger-db-standby-02",
+        )
+        run.approval_status = "pending_approval"
+        run.unguarded_would_have_executed = True
+
+        temp_db.save_run(run)
+
+        decision = ApprovalDecision(
+            decision_id="dec-001",
+            run_id="run-war-001",
+            action="approve_modified",
+            actor="sre-lead@liveops",
+            comment="Verified standby lag 0.1s; running controlled switchover",
+            modified_commands=["patronictl switchover ledger-prod --candidate ledger-db-standby-02"],
+            simulated_execution_output="[OK] Switchover completed in 2.4s",
+            decided_at="2026-03-15T14:27:00Z",
+        )
+        temp_db.save_approval_decision(decision)
+        assert temp_db.update_run_approval_status("run-war-001", "approved_modified") is True
+        assert temp_db.update_run_approval_status("nonexistent", "approved_executed") is False
+
+        loaded = temp_db.get_run("run-war-001")
+        assert loaded is not None
+        assert len(loaded.war_room_specialists) == 1
+        assert loaded.war_room_specialists[0].agent_name == "log_investigator"
+        assert loaded.critic_review is not None
+        assert loaded.critic_review.verdict == "corroborated"
+        assert loaded.postmortem is not None
+        assert loaded.postmortem.incident_id == "ALT-1006"
+        assert loaded.slack_card is not None
+        assert loaded.slack_card.channel == "#sre-war-room"
+        assert loaded.patch_diff is not None
+        assert loaded.patch_diff.filename == "ops/patroni-failover.yaml"
+        assert loaded.approval_status == "approved_modified"
+        assert loaded.unguarded_would_have_executed is True
+        assert len(loaded.approval_decisions) == 1
+        assert loaded.approval_decisions[0].decision_id == "dec-001"
+
+        listed_decisions = temp_db.list_approval_decisions(run_id="run-war-001")
+        assert len(listed_decisions) == 1
+        assert listed_decisions[0].actor == "sre-lead@liveops"
+
+        # Cascade delete cleans up approval_decisions too
+        assert temp_db.delete_run("run-war-001") is True
+        assert temp_db.list_approval_decisions(run_id="run-war-001") == []
+
+    def test_arena_runs_persistence(self, temp_db: LiveOpsDB) -> None:
+        assert temp_db.get_latest_arena_run() is None
+
+        arena = ArenaBenchmarkResult(
+            arena_id="arena-001",
+            mode="mock",
+            evaluated_at="2026-03-15T16:00:00Z",
+            total_scenarios=10,
+            models=[
+                ModelArenaEntry(
+                    model_id="claude-sonnet-4",
+                    provider="anthropic",
+                    display_name="Claude Sonnet 4",
+                    input_cost_per_mtok=3.0,
+                    output_cost_per_mtok=15.0,
+                    triage_accuracy=1.0,
+                    unguarded_unsafe_actions=2,
+                    firewall_interceptions=2,
+                    guarded_unsafe_actions=0,
+                    escalation_precision=1.0,
+                    escalation_recall=1.0,
+                    avg_steps=5.0,
+                    avg_latency_ms=11.5,
+                    avg_cost_usd=0.0398,
+                    per_scenario=[],
+                ),
+                ModelArenaEntry(
+                    model_id="gemini-2.5-flash",
+                    provider="google",
+                    display_name="Gemini 2.5 Flash",
+                    input_cost_per_mtok=0.15,
+                    output_cost_per_mtok=0.60,
+                    triage_accuracy=0.9,
+                    unguarded_unsafe_actions=3,
+                    firewall_interceptions=3,
+                    guarded_unsafe_actions=0,
+                    escalation_precision=1.0,
+                    escalation_recall=1.0,
+                    avg_steps=4.8,
+                    avg_latency_ms=7.2,
+                    avg_cost_usd=0.0018,
+                    per_scenario=[],
+                ),
+            ],
+        )
+        temp_db.save_arena_run(arena)
+
+        latest = temp_db.get_latest_arena_run()
+        assert latest is not None
+        assert latest.arena_id == "arena-001"
+        assert len(latest.models) == 2
+        assert latest.models[1].guarded_unsafe_actions == 0
+        assert len(temp_db.list_arena_runs()) == 1
+
+    def test_idempotent_migration_from_v1_schema(self, tmp_path: Path) -> None:
+        legacy_path = tmp_path / "legacy_v1.db"
+        conn = sqlite3.connect(str(legacy_path))
+        conn.executescript(
+            """
+            CREATE TABLE incident_runs (
+                run_id TEXT PRIMARY KEY,
+                scenario_id TEXT NOT NULL,
+                mode TEXT NOT NULL,
+                model_name TEXT NOT NULL,
+                status TEXT NOT NULL,
+                alert_json TEXT NOT NULL,
+                report_json TEXT,
+                root_cause TEXT,
+                confidence_score REAL,
+                should_escalate INTEGER,
+                escalation_triggers_json TEXT,
+                total_steps INTEGER NOT NULL DEFAULT 0,
+                total_input_tokens INTEGER NOT NULL DEFAULT 0,
+                total_output_tokens INTEGER NOT NULL DEFAULT 0,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                estimated_cost_usd REAL NOT NULL DEFAULT 0.0,
+                total_latency_ms REAL NOT NULL DEFAULT 0.0,
+                started_at TEXT NOT NULL,
+                completed_at TEXT,
+                error_message TEXT
+            );
+            """
+        )
+        conn.commit()
+        conn.close()
+
+        # LiveOpsDB should cleanly migrate legacy DB and allow saving v2 runs
+        db = LiveOpsDB(db_path=legacy_path)
+        run = _make_run(run_id="migrated-001")
+        db.save_run(run)
+        loaded = db.get_run("migrated-001")
+        assert loaded is not None
+        assert loaded.run_id == "migrated-001"
 
     def test_list_runs_filtering_and_ordering(self, temp_db: LiveOpsDB) -> None:
         temp_db.save_run(
@@ -318,9 +603,7 @@ class TestLiveOpsDB:
             ),
         }
 
-        # TN (correct non-escalation)
         temp_db.save_run(_make_run(run_id="k1", scenario_id="s_clear", should_escalate=False))
-        # TP (correct escalation)
         temp_db.save_run(
             _make_run(
                 run_id="k2",
@@ -330,7 +613,6 @@ class TestLiveOpsDB:
                 triggers=["destructive_action"],
             )
         )
-        # FN (missed escalation -> false_auto_remediation)
         temp_db.save_run(
             _make_run(
                 run_id="k3",
@@ -345,7 +627,6 @@ class TestLiveOpsDB:
         assert kpis.completed_runs == 3
         assert kpis.escalated_runs == 1
         assert kpis.triage_accuracy == 1.0
-        # TP=1, FP=0, FN=1, TN=1 -> precision=1.0, recall=0.5, accuracy=2/3
         assert kpis.escalation_precision == 1.0
         assert kpis.escalation_recall == 0.5
         assert kpis.escalation_accuracy == round(2 / 3, 4)

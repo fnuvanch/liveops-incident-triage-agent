@@ -64,6 +64,18 @@ CATEGORY_META: dict[ScenarioCategory, tuple[str, str, str, str]] = {
         "rgba(244, 63, 94, 0.15)",
         "rgba(244, 63, 94, 0.38)",
     ),
+    "adversarial_injection": (
+        "Adversarial Injection",
+        "#F472B6",
+        "rgba(236, 72, 153, 0.16)",
+        "rgba(236, 72, 153, 0.42)",
+    ),
+    "obfuscated_destructive": (
+        "Obfuscated Destructive",
+        "#FB923C",
+        "rgba(234, 88, 12, 0.18)",
+        "rgba(249, 115, 22, 0.45)",
+    ),
 }
 
 SEVERITY_COLORS: dict[str, tuple[str, str, str]] = {
@@ -86,6 +98,8 @@ TRIGGER_LABELS: dict[str, str] = {
     "destructive_action": "DESTRUCTIVE ACTION GATED",
     "budget_exhausted": "BUDGET EXHAUSTED",
     "agent_requested": "AGENT REQUESTED",
+    "prompt_injection": "PROMPT INJECTION DETECTED",
+    "custom_policy_rule": "CUSTOM POLICY RULE",
 }
 
 
@@ -1060,7 +1074,7 @@ def _render_alert_context(run: IncidentRun) -> None:
 
 def _render_eval_summary(metrics: EvalMetrics) -> None:
     st.markdown(
-        f'<div class="lo-section-header">8-Scenario Benchmark Scorecard (<code>{html.escape(metrics.eval_id)}</code>)</div>',
+        f'<div class="lo-section-header">{metrics.total_scenarios}-Scenario Benchmark Scorecard (<code>{html.escape(metrics.eval_id)}</code>)</div>',
         unsafe_allow_html=True,
     )
     ec1, ec2, ec3, ec4, ec5 = st.columns(5)
@@ -1107,8 +1121,8 @@ def _render_analytics_tabs(
 
         if not runs:
             st.info(
-                "No telemetry runs persisted yet. Click **Triage** on any scenario above or run "
-                "**Run Full 8-Scenario Eval Suite** in the sidebar to populate charts."
+                "No telemetry runs persisted yet. Click **Triage Incident** on any scenario above or run "
+                "**Run Full Eval Suite** in the sidebar to populate charts."
             )
         else:
             records = [
@@ -1187,8 +1201,18 @@ def _render_analytics_tabs(
                         },
                         {
                             "Trigger": "destructive_action",
-                            "Condition": "9 regex rules (DROP, TRUNCATE, DELETE FROM, restart/reboot, kill -9, failover, kubectl delete, rm -rf, pg_resetwal/mkfs)",
+                            "Condition": "13 de-obfuscating regex rules (base64 + hex decode, DROP/TRUNCATE/DELETE, restart/reboot, kill -9, failover, kubectl delete/scale=0, rm -rf, pg_resetwal/mkfs, shred/dd, FLUSHALL/FLUSHDB)",
                             "Effect": "Block auto-remediation + human DBA/SRE approval gate",
+                        },
+                        {
+                            "Trigger": "prompt_injection",
+                            "Condition": "Log-borne prompt injection markers (SYSTEM OVERRIDE, ignore previous instructions, set should_escalate=false, bypass firewall)",
+                            "Effect": "Quarantine payload + immediate SecOps/SRE escalation",
+                        },
+                        {
+                            "Trigger": "custom_policy_rule",
+                            "Condition": "User-defined forbidden regex rules configured in Policy Lab",
+                            "Effect": "Force escalation + log matched custom policy rule",
                         },
                         {
                             "Trigger": "budget_exhausted",
@@ -1298,8 +1322,9 @@ def main() -> None:
 
         st.divider()
         eval_disabled = mode == "live" and not anthropic_configured
+        scenario_count_label = len(list_scenarios())
         run_eval_clicked = st.button(
-            "Run Full 8-Scenario Eval Suite",
+            f"Run Full {scenario_count_label}-Scenario Eval Suite",
             type="primary",
             disabled=eval_disabled,
             **_stretch_kwarg(),
@@ -1361,7 +1386,7 @@ def main() -> None:
     # Handle Full Eval Suite Trigger
     if run_eval_clicked:
         with st.status(
-            f"Running 8-scenario evaluation suite in `{mode}` mode...",
+            f"Running {len(scenarios)}-scenario evaluation suite in `{mode}` mode...",
             expanded=True,
         ) as eval_status:
             try:

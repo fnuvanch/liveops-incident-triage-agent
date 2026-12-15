@@ -1,0 +1,192 @@
+@import "tailwindcss";
+
+@theme {
+  --color-obsidian: #070B14;
+  --color-surface: #0F172A;
+  --color-surface-elevated: #131C31;
+  --color-border-subtle: #1E293B;
+  --color-border-strong: #28354E;
+  --color-accent-cyan: #38BDF8;
+  --color-accent-indigo: #6366F1;
+  --color-status-emerald: #10B981;
+  --color-status-amber: #F59E0B;
+  --color-status-crimson: #EF4444;
+
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-obsidian: #070B14;
+  --bg-surface: #0F172A;
+  --bg-elevated: #131C31;
+  --border-hairline: #1E293B;
+  --border-highlight: #28354E;
+  --cyan: #38BDF8;
+  --indigo: #6366F1;
+  --emerald: #10B981;
+  --amber: #F59E0B;
+  --crimson: #EF4444;
+}
+
+html,
+body {
+  background-color: var(--bg-obsidian);
+  color: #E2E8F0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: hidden;
+}
+
+/* Subtle executive command-center background grid */
+.war-room-grid-bg {
+  background-color: #070B14;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 50% -20%, rgba(56, 189, 248, 0.08), transparent 70%),
+    radial-gradient(ellipse 60% 40% at 90% 10%, rgba(99, 102, 241, 0.06), transparent 65%),
+    linear-gradient(to right, rgba(30, 41, 59, 0.28) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.28) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
+}
+
+/* Elevated dark glass panels */
+.panel-glass {
+  background: linear-gradient(180deg, rgba(19, 28, 49, 0.86) 0%, rgba(15, 23, 42, 0.92) 100%);
+  border: 1px solid #1E293B;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.04),
+    0 12px 32px -12px rgba(0, 0, 0, 0.65);
+  backdrop-filter: blur(12px);
+}
+
+.panel-glass-hover {
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+.panel-glass-hover:hover {
+  border-color: #28354E;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 16px 36px -14px rgba(0, 0, 0, 0.78),
+    0 0 0 1px rgba(56, 189, 248, 0.08);
+}
+
+/* Active specialist agent lane scanline + pulse */
+@keyframes lane-scanline {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.7;
+  }
+  80% {
+    opacity: 0.7;
+  }
+  100% {
+    transform: translateY(400%);
+    opacity: 0;
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.45);
+  }
+  70% {
+    transform: scale(1);
+    box-shadow: 0 0 0 8px rgba(56, 189, 248, 0);
+  }
+  100% {
+    transform: scale(0.95);
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0);
+  }
+}
+
+@keyframes pulse-crimson {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+
+@keyframes shimmer-bar {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.lane-active {
+  position: relative;
+  overflow: hidden;
+  border-color: rgba(56, 189, 248, 0.45);
+  box-shadow:
+    inset 0 1px 0 0 rgba(56, 189, 248, 0.16),
+    0 0 24px -8px rgba(56, 189, 248, 0.28);
+}
+
+.lane-active::after {
+  content: "";
+  position: absolute;
+  inset-x: 0;
+  top: 0;
+  height: 28%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0%,
+    rgba(56, 189, 248, 0.07) 50%,
+    rgba(99, 102, 241, 0.1) 55%,
+    transparent 100%
+  );
+  animation: lane-scanline 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-pulse-ring {
+  animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.animate-pulse-crimson {
+  animation: pulse-crimson 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.animate-shimmer-bar {
+  background-image: linear-gradient(
+    90deg,
+    rgba(56, 189, 248, 0.15) 0%,
+    rgba(56, 189, 248, 0.55) 50%,
+    rgba(99, 102, 241, 0.25) 100%
+  );
+  background-size: 200% 100%;
+  animation: shimmer-bar 1.8s linear infinite;
+}
+
+/* Custom sleek dark scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #070B14;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1E293B;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}

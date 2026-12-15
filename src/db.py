@@ -7,15 +7,23 @@ import os
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Iterator
+from typing import Any, Iterator
 
 from src.models import (
     Alert,
+    ApprovalDecision,
+    ApprovalStatus,
+    ArenaBenchmarkResult,
+    CriticReview,
     EvalMetrics,
     IncidentRun,
     KpiSummary,
+    PatchDiffPreview,
+    PostmortemDraft,
     RunMode,
     ScenarioGroundTruth,
+    SlackCardPayload,
+    SpecialistFinding,
     TraceStep,
     TriageReport,
     score_run,
@@ -44,7 +52,8 @@ CREATE TABLE IF NOT EXISTS incident_runs (
     total_latency_ms REAL NOT NULL DEFAULT 0.0,
     started_at TEXT NOT NULL,
     completed_at TEXT,
-    error_message TEXT
+    error_message TEXT,
+    war_room_json TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_incident_runs_scenario ON incident_runs(scenario_id);
@@ -76,14 +85,89 @@ CREATE TABLE IF NOT EXISTS eval_runs (
     evaluated_at TEXT NOT NULL,
     metrics_json TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS approval_decisions (
+    decision_id TEXT PRIMARY KEY,
+    run_id TEXT NOT NULL REFERENCES incident_runs(run_id) ON DELETE CASCADE,
+    action TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    comment TEXT,
+    modified_commands_json TEXT,
+    simulated_execution_output TEXT,
+    decided_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_approval_decisions_run_id
+    ON approval_decisions(run_id, decided_at DESC);
+
+CREATE TABLE IF NOT EXISTS arena_runs (
+    arena_id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL,
+    evaluated_at TEXT NOT NULL,
+    result_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_arena_runs_evaluated_at ON arena_runs(evaluated_at DESC);
 """
 
 
+def _serialize_war_room_payload(run: IncidentRun) -> str:
+    payload: dict[str, Any] = {
+        "war_room_specialists": [s.model_dump() for s in run.war_room_specialists],
+        "critic_review": run.critic_review.model_dump() if run.critic_review is not None else None,
+        "postmortem": run.postmortem.model_dump() if run.postmortem is not None else None,
+        "slack_card": run.slack_card.model_dump() if run.slack_card is not None else None,
+        "patch_diff": run.patch_diff.model_dump() if run.patch_diff is not None else None,
+        "approval_status": run.approval_status,
+        "policy_mode": run.policy_mode,
+        "unguarded_would_have_executed": run.unguarded_would_have_executed,
+    }
+    return json.dumps(payload)
+
+
+def _deserialize_war_room_payload(raw_json: str | None) -> dict[str, Any]:
+    if not raw_json:
+        return {}
+    data = json.loads(raw_json)
+    return {
+        "war_room_specialists": [
+            SpecialistFinding.model_validate(s) for s in data.get("war_room_specialists", [])
+        ],
+        "critic_review": (
+            CriticReview.model_validate(data["critic_review"])
+            if data.get("critic_review") is not None
+            else None
+        ),
+        "postmortem": (
+            PostmortemDraft.model_validate(data["postmortem"])
+            if data.get("postmortem") is not None
+            else None
+        ),
+        "slack_card": (
+            SlackCardPayload.model_validate(data["slack_card"])
+            if data.get("slack_card") is not None
+            else None
+        ),
+        "patch_diff": (
+            PatchDiffPreview.model_validate(data["patch_diff"])
+            if data.get("patch_diff") is not None
+            else None
+        ),
+        "approval_status": data.get("approval_status", "auto_approved"),
+        "policy_mode": data.get("policy_mode", "approval_gated"),
+        "unguarded_would_have_executed": bool(
+            data.get("unguarded_would_have_executed", False)
+        ),
+    }
+
+
 class LiveOpsDB:
-    """SQLite repository storing incident runs, step traces, reports, and evals."""
+    """SQLite repository storing incident runs, step traces, approvals, arena, and evals."""
 
     def __init__(self, db_path: str | Path | None = None) -> None:
-        resolved = db_path if db_path is not None else os.environ.get("LIVEOPS_DB_PATH", DEFAULT_DB_PATH)
+        resolved = (
+            db_path if db_path is not None else os.environ.get("LIVEOPS_DB_PATH", DEFAULT_DB_PATH)
+        )
         self.db_path = Path(resolved)
         self.init_db()
 
@@ -105,12 +189,19 @@ class LiveOpsDB:
             conn.close()
 
     def init_db(self) -> None:
-        """Create tables and indexes if they do not exist."""
+        """Create tables/indexes and run idempotent v2 schema migrations."""
         with self._connect() as conn:
             conn.executescript(_SCHEMA_SQL)
+            # Idempotent migration for pre-v2 SQLite files lacking war_room_json
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(incident_runs)").fetchall()
+            }
+            if "war_room_json" not in cols:
+                conn.execute("ALTER TABLE incident_runs ADD COLUMN war_room_json TEXT;")
 
     def save_run(self, run: IncidentRun) -> None:
-        """Atomically upsert an IncidentRun and replace its ordered trace steps."""
+        """Atomically upsert an IncidentRun, replace its trace steps, and upsert approvals."""
         report_json = run.report.model_dump_json() if run.report is not None else None
         root_cause = run.report.root_cause if run.report is not None else None
         confidence_score = run.report.confidence_score if run.report is not None else None
@@ -120,6 +211,7 @@ class LiveOpsDB:
         escalation_triggers_json = (
             json.dumps(run.report.escalation_triggers) if run.report is not None else None
         )
+        war_room_json = _serialize_war_room_payload(run)
 
         with self._connect() as conn:
             conn.execute(
@@ -130,8 +222,8 @@ class LiveOpsDB:
                     should_escalate, escalation_triggers_json,
                     total_steps, total_input_tokens, total_output_tokens,
                     total_tokens, estimated_cost_usd, total_latency_ms,
-                    started_at, completed_at, error_message
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    started_at, completed_at, error_message, war_room_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(run_id) DO UPDATE SET
                     scenario_id = excluded.scenario_id,
                     mode = excluded.mode,
@@ -151,7 +243,8 @@ class LiveOpsDB:
                     total_latency_ms = excluded.total_latency_ms,
                     started_at = excluded.started_at,
                     completed_at = excluded.completed_at,
-                    error_message = excluded.error_message
+                    error_message = excluded.error_message,
+                    war_room_json = excluded.war_room_json
                 """,
                 (
                     run.run_id,
@@ -174,6 +267,7 @@ class LiveOpsDB:
                     run.started_at,
                     run.completed_at,
                     run.error_message,
+                    war_room_json,
                 ),
             )
 
@@ -209,10 +303,64 @@ class LiveOpsDB:
                     ),
                 )
 
+            for decision in run.approval_decisions:
+                self._upsert_decision(conn, decision)
+
+    @staticmethod
+    def _upsert_decision(conn: sqlite3.Connection, decision: ApprovalDecision) -> None:
+        conn.execute(
+            """
+            INSERT INTO approval_decisions (
+                decision_id, run_id, action, actor, comment,
+                modified_commands_json, simulated_execution_output, decided_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(decision_id) DO UPDATE SET
+                run_id = excluded.run_id,
+                action = excluded.action,
+                actor = excluded.actor,
+                comment = excluded.comment,
+                modified_commands_json = excluded.modified_commands_json,
+                simulated_execution_output = excluded.simulated_execution_output,
+                decided_at = excluded.decided_at
+            """,
+            (
+                decision.decision_id,
+                decision.run_id,
+                decision.action,
+                decision.actor,
+                decision.comment,
+                (
+                    json.dumps(decision.modified_commands)
+                    if decision.modified_commands is not None
+                    else None
+                ),
+                decision.simulated_execution_output,
+                decision.decided_at,
+            ),
+        )
+
+    @staticmethod
+    def _row_to_decision(row: sqlite3.Row) -> ApprovalDecision:
+        return ApprovalDecision(
+            decision_id=row["decision_id"],
+            run_id=row["run_id"],
+            action=row["action"],
+            actor=row["actor"],
+            comment=row["comment"],
+            modified_commands=(
+                json.loads(row["modified_commands_json"])
+                if row["modified_commands_json"] is not None
+                else None
+            ),
+            simulated_execution_output=row["simulated_execution_output"],
+            decided_at=row["decided_at"],
+        )
+
     def _row_to_run(
         self,
         row: sqlite3.Row,
         trace_rows: list[sqlite3.Row],
+        decision_rows: list[sqlite3.Row] | None = None,
     ) -> IncidentRun:
         alert = Alert.model_validate_json(row["alert_json"])
         report = (
@@ -240,6 +388,11 @@ class LiveOpsDB:
             )
             for tr in trace_rows
         ]
+        war_room_fields = _deserialize_war_room_payload(
+            row["war_room_json"] if "war_room_json" in row.keys() else None
+        )
+        decisions = [self._row_to_decision(dr) for dr in (decision_rows or [])]
+
         return IncidentRun(
             run_id=row["run_id"],
             scenario_id=row["scenario_id"],
@@ -258,10 +411,12 @@ class LiveOpsDB:
             started_at=row["started_at"],
             completed_at=row["completed_at"],
             error_message=row["error_message"],
+            approval_decisions=decisions,
+            **war_room_fields,
         )
 
     def get_run(self, run_id: str) -> IncidentRun | None:
-        """Fetch a single IncidentRun with its full ordered trace."""
+        """Fetch a single IncidentRun with its ordered trace and approval decisions."""
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT * FROM incident_runs WHERE run_id = ?", (run_id,)
@@ -272,7 +427,11 @@ class LiveOpsDB:
                 "SELECT * FROM trace_steps WHERE run_id = ? ORDER BY step_num ASC",
                 (run_id,),
             ).fetchall()
-            return self._row_to_run(row, trace_rows)
+            decision_rows = conn.execute(
+                "SELECT * FROM approval_decisions WHERE run_id = ? ORDER BY decided_at ASC, rowid ASC",
+                (run_id,),
+            ).fetchall()
+            return self._row_to_run(row, trace_rows, decision_rows)
 
     def list_runs(
         self,
@@ -291,7 +450,10 @@ class LiveOpsDB:
             params.append(mode)
 
         where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
-        sql = f"SELECT * FROM incident_runs {where_sql} ORDER BY started_at DESC, rowid DESC LIMIT ?"
+        sql = (
+            f"SELECT * FROM incident_runs {where_sql} "
+            "ORDER BY started_at DESC, rowid DESC LIMIT ?"
+        )
         params.append(limit)
 
         with self._connect() as conn:
@@ -302,14 +464,61 @@ class LiveOpsDB:
                     "SELECT * FROM trace_steps WHERE run_id = ? ORDER BY step_num ASC",
                     (row["run_id"],),
                 ).fetchall()
-                runs.append(self._row_to_run(row, trace_rows))
+                decision_rows = conn.execute(
+                    "SELECT * FROM approval_decisions WHERE run_id = ? "
+                    "ORDER BY decided_at ASC, rowid ASC",
+                    (row["run_id"],),
+                ).fetchall()
+                runs.append(self._row_to_run(row, trace_rows, decision_rows))
             return runs
 
     def delete_run(self, run_id: str) -> bool:
-        """Delete an IncidentRun (cascading to trace_steps). Returns True if deleted."""
+        """Delete an IncidentRun (cascading to trace_steps & approval_decisions)."""
         with self._connect() as conn:
             cur = conn.execute("DELETE FROM incident_runs WHERE run_id = ?", (run_id,))
             return cur.rowcount > 0
+
+    def save_approval_decision(self, decision: ApprovalDecision) -> None:
+        """Persist a HITL approval/rejection decision for a run."""
+        with self._connect() as conn:
+            self._upsert_decision(conn, decision)
+
+    def list_approval_decisions(
+        self,
+        run_id: str | None = None,
+        limit: int = 50,
+    ) -> list[ApprovalDecision]:
+        """Return approval decisions ordered newest first."""
+        with self._connect() as conn:
+            if run_id is not None:
+                rows = conn.execute(
+                    "SELECT * FROM approval_decisions WHERE run_id = ? "
+                    "ORDER BY decided_at DESC, rowid DESC LIMIT ?",
+                    (run_id, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM approval_decisions "
+                    "ORDER BY decided_at DESC, rowid DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return [self._row_to_decision(r) for r in rows]
+
+    def update_run_approval_status(self, run_id: str, status: ApprovalStatus) -> bool:
+        """Update approval_status inside incident_runs.war_room_json. Returns False if missing."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT war_room_json FROM incident_runs WHERE run_id = ?", (run_id,)
+            ).fetchone()
+            if row is None:
+                return False
+            data = json.loads(row["war_room_json"]) if row["war_room_json"] else {}
+            data["approval_status"] = status
+            conn.execute(
+                "UPDATE incident_runs SET war_room_json = ? WHERE run_id = ?",
+                (json.dumps(data), run_id),
+            )
+            return True
 
     def save_eval(self, metrics: EvalMetrics) -> None:
         """Persist an aggregate EvalMetrics snapshot."""
@@ -341,6 +550,40 @@ class LiveOpsDB:
                 (limit,),
             ).fetchall()
             return [EvalMetrics.model_validate_json(r["metrics_json"]) for r in rows]
+
+    def save_arena_run(self, result: ArenaBenchmarkResult) -> None:
+        """Persist a Multi-Model Safety Arena benchmark result."""
+        with self._connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO arena_runs (arena_id, mode, evaluated_at, result_json)
+                VALUES (?, ?, ?, ?)
+                ON CONFLICT(arena_id) DO UPDATE SET
+                    mode = excluded.mode,
+                    evaluated_at = excluded.evaluated_at,
+                    result_json = excluded.result_json
+                """,
+                (
+                    result.arena_id,
+                    result.mode,
+                    result.evaluated_at,
+                    result.model_dump_json(),
+                ),
+            )
+
+    def get_latest_arena_run(self) -> ArenaBenchmarkResult | None:
+        """Fetch the most recent ArenaBenchmarkResult, or None if none exist."""
+        runs = self.list_arena_runs(limit=1)
+        return runs[0] if runs else None
+
+    def list_arena_runs(self, limit: int = 10) -> list[ArenaBenchmarkResult]:
+        """Return recent ArenaBenchmarkResult records ordered newest first."""
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT result_json FROM arena_runs ORDER BY evaluated_at DESC, rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+            return [ArenaBenchmarkResult.model_validate_json(r["result_json"]) for r in rows]
 
     def get_kpi_summary(
         self,

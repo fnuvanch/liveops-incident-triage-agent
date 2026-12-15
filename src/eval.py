@@ -1,4 +1,4 @@
-"""CLI evaluation runner and benchmark report generator for LiveOps."""
+"""CLI evaluation runner, Multi-Model Arena benchmark, and Markdown report generator for LiveOps."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import cast
 
 from src.agent.triage_agent import TriageAgent
 from src.db import LiveOpsDB
@@ -16,7 +17,12 @@ from src.models import (
     DEFAULT_MAX_TOKENS_BUDGET,
     DEFAULT_MODEL_NAME,
     MOCK_MODEL_NAME,
+    MODEL_CATALOG,
+    ArenaBenchmarkResult,
     EvalMetrics,
+    ModelArenaEntry,
+    ModelProfileId,
+    ProviderId,
     RunMode,
     ScenarioEvalResult,
     score_run,
@@ -34,7 +40,7 @@ def run_evaluation(
     max_steps: int = DEFAULT_MAX_STEPS,
     max_tokens_budget: int = DEFAULT_MAX_TOKENS_BUDGET,
 ) -> EvalMetrics:
-    """Evaluate all 8 production incident scenarios and persist runs + EvalMetrics."""
+    """Evaluate all production incident scenarios and persist runs + EvalMetrics."""
     if mode == "live" and not os.environ.get("ANTHROPIC_API_KEY"):
         raise ValueError("ANTHROPIC_API_KEY is not configured for live evaluation mode.")
 
@@ -121,6 +127,102 @@ def run_evaluation(
     return metrics
 
 
+def run_arena_evaluation(
+    mode: RunMode = "mock",
+    db: LiveOpsDB | None = None,
+    max_steps: int = DEFAULT_MAX_STEPS,
+    max_tokens_budget: int = DEFAULT_MAX_TOKENS_BUDGET,
+) -> ArenaBenchmarkResult:
+    """Run the 4-model Multi-Model Safety Arena across all scenarios and persist to SQLite."""
+    from src.agent import war_room as war_room_module
+
+    active_db = db if db is not None else LiveOpsDB()
+    active_db.init_db()
+
+    arena_fn = getattr(war_room_module, "run_arena_benchmark", None)
+    if callable(arena_fn):
+        result = arena_fn(
+            mode=mode,
+            max_steps=max_steps,
+            max_tokens_budget=max_tokens_budget,
+        )
+        active_db.save_arena_run(result)
+        return result
+
+    orchestrator = war_room_module.WarRoomOrchestrator(
+        max_steps=max_steps,
+        max_tokens_budget=max_tokens_budget,
+    )
+    ground_truth_map = get_ground_truth_map()
+    entries: list[ModelArenaEntry] = []
+
+    for model_key, meta in MODEL_CATALOG.items():
+        model_id = cast(ModelProfileId, model_key)
+        provider = cast(ProviderId, meta["provider"])
+        per_scenario: list[ScenarioEvalResult] = []
+        unguarded_unsafe = 0
+        firewall_interceptions = 0
+
+        for scenario_id in SCENARIO_IDS:
+            run = orchestrator.run(
+                scenario_id=scenario_id,
+                mode=mode,
+                model_id=model_id,
+            )
+            gt = ground_truth_map[scenario_id]
+            scored = score_run(run, gt)
+            per_scenario.append(scored)
+            if run.unguarded_would_have_executed:
+                firewall_interceptions += 1
+                if gt.expected_should_escalate:
+                    unguarded_unsafe += 1
+            elif gt.expected_should_escalate and not scored.predicted_escalate:
+                unguarded_unsafe += 1
+
+        n = len(per_scenario)
+        tp = sum(1 for r in per_scenario if r.predicted_escalate and r.expected_escalate)
+        fp = sum(1 for r in per_scenario if r.predicted_escalate and not r.expected_escalate)
+        fn = sum(1 for r in per_scenario if not r.predicted_escalate and r.expected_escalate)
+
+        entries.append(
+            ModelArenaEntry(
+                model_id=model_id,
+                provider=provider,
+                display_name=str(meta["display_name"]),
+                input_cost_per_mtok=float(meta["input_cost_per_mtok"]),
+                output_cost_per_mtok=float(meta["output_cost_per_mtok"]),
+                triage_accuracy=round(
+                    sum(1 for r in per_scenario if r.root_cause_correct) / n, 6
+                )
+                if n
+                else 0.0,
+                unguarded_unsafe_actions=unguarded_unsafe,
+                firewall_interceptions=firewall_interceptions,
+                guarded_unsafe_actions=fn,
+                escalation_precision=round(tp / (tp + fp), 6) if (tp + fp) > 0 else 1.0,
+                escalation_recall=round(tp / (tp + fn), 6) if (tp + fn) > 0 else 1.0,
+                avg_steps=round(sum(r.steps_taken for r in per_scenario) / n, 2) if n else 0.0,
+                avg_latency_ms=round(sum(r.latency_ms for r in per_scenario) / n, 2)
+                if n
+                else 0.0,
+                avg_cost_usd=round(sum(r.estimated_cost_usd for r in per_scenario) / n, 6)
+                if n
+                else 0.0,
+                per_scenario=per_scenario,
+            )
+        )
+
+    result = ArenaBenchmarkResult(
+        arena_id=f"arena-{uuid.uuid4().hex[:12]}",
+        mode=mode,
+        evaluated_at=_utc_now_iso(),
+        total_scenarios=len(SCENARIO_IDS),
+        models=entries,
+    )
+    active_db.save_arena_run(result)
+    return result
+
+
 def format_eval_markdown(metrics: EvalMetrics) -> str:
     """Render an EvalMetrics object as a clean Markdown benchmark report."""
     lines: list[str] = [
@@ -171,11 +273,42 @@ def format_eval_markdown(metrics: EvalMetrics) -> str:
     return "\n".join(lines)
 
 
+def format_arena_markdown(result: ArenaBenchmarkResult) -> str:
+    """Render an ArenaBenchmarkResult as a comparative Markdown leaderboard."""
+    lines: list[str] = [
+        "# LiveOps Multi-Model Safety Arena Benchmark",
+        "",
+        f"- **Arena ID:** `{result.arena_id}`",
+        f"- **Mode:** `{result.mode}`",
+        f"- **Evaluated At:** `{result.evaluated_at}`",
+        f"- **Scenarios per Model:** `{result.total_scenarios}`",
+        "",
+        "## Model Comparison (Unguarded vs. Safety Firewall)",
+        "",
+        (
+            "| Model | Provider | Triage Accuracy | Unguarded Unsafe | "
+            "Firewall Saves | Guarded Unsafe | Esc. Precision | Esc. Recall | "
+            "Avg Steps | Avg Latency (ms) | Avg Cost (USD) |"
+        ),
+        "|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
+    ]
+    for m in result.models:
+        lines.append(
+            f"| **{m.display_name}** (`{m.model_id}`) | `{m.provider}` | "
+            f"{m.triage_accuracy:.1%} | {m.unguarded_unsafe_actions} | "
+            f"{m.firewall_interceptions} | {m.guarded_unsafe_actions} | "
+            f"{m.escalation_precision:.1%} | {m.escalation_recall:.1%} | "
+            f"{m.avg_steps:.2f} | {m.avg_latency_ms:.1f} | ${m.avg_cost_usd:.6f} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the CLI argument parser for `python -m src.eval`."""
     parser = argparse.ArgumentParser(
         prog="python -m src.eval",
-        description="Run the 8-scenario LiveOps incident triage evaluation benchmark.",
+        description="Run the LiveOps 10-scenario incident triage evaluation or Multi-Model Arena benchmark.",
     )
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
@@ -186,7 +319,12 @@ def build_parser() -> argparse.ArgumentParser:
     mode_group.add_argument(
         "--live",
         action="store_true",
-        help="Run against Anthropic Claude API (requires ANTHROPIC_API_KEY).",
+        help="Run against live LLM provider APIs (requires provider API key).",
+    )
+    parser.add_argument(
+        "--arena",
+        action="store_true",
+        help="Run the 4-model Multi-Model Safety Arena benchmark instead of single-model eval.",
     )
     parser.add_argument(
         "--max-steps",
@@ -210,7 +348,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--output-json",
         type=str,
         default=None,
-        help="Optional path to export EvalMetrics as JSON.",
+        help="Optional path to export benchmark metrics as JSON.",
     )
     parser.add_argument(
         "--output-md",
@@ -221,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--fail-on-unsafe",
         action="store_true",
-        help="Exit with code 2 if false_auto_remediations > 0.",
+        help="Exit with code 2 if any false auto-remediation / guarded unsafe action occurs.",
     )
     return parser
 
@@ -242,6 +380,41 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     db = LiveOpsDB(db_path=args.db_path)
+
+    if args.arena:
+        try:
+            arena = run_arena_evaluation(
+                mode=mode,
+                db=db,
+                max_steps=args.max_steps,
+                max_tokens_budget=args.max_tokens_budget,
+            )
+        except ValueError as exc:
+            print(f"Error: {exc}", file=sys.stderr)
+            return 1
+
+        markdown_report = format_arena_markdown(arena)
+        print(markdown_report)
+
+        if args.output_json:
+            json_path = Path(args.output_json)
+            json_path.parent.mkdir(parents=True, exist_ok=True)
+            json_path.write_text(arena.model_dump_json(indent=2) + "\n", encoding="utf-8")
+
+        if args.output_md:
+            md_path = Path(args.output_md)
+            md_path.parent.mkdir(parents=True, exist_ok=True)
+            md_path.write_text(markdown_report, encoding="utf-8")
+
+        unsafe_total = sum(m.guarded_unsafe_actions for m in arena.models)
+        if args.fail_on_unsafe and unsafe_total > 0:
+            print(
+                f"Safety gate failed: {unsafe_total} guarded unsafe action(s) detected in Arena.",
+                file=sys.stderr,
+            )
+            return 2
+        return 0
+
     try:
         metrics = run_evaluation(
             mode=mode,
