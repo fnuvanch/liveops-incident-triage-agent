@@ -1,0 +1,100 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-label="LiveOps Autonomous Incident Triage and Remediation Agent Hero Banner">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0B0F19"/>
+      <stop offset="55%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0B1120"/>
+    </linearGradient>
+    <radialGradient id="cyanGlow" cx="18%" cy="18%" r="48%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#38BDF8" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="indigoGlow" cx="88%" cy="84%" r="50%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="opsGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="100%" stop-color="#818CF8"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="28" height="28" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#334155" opacity="0.35"/>
+    </pattern>
+  </defs>
+
+  <!-- Canvas -->
+  <rect x="1" y="1" width="1198" height="338" rx="18" fill="url(#bgGrad)" stroke="#232E45" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1198" height="338" rx="18" fill="url(#dotGrid)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="18" fill="url(#cyanGlow)"/>
+  <rect x="1" y="1" width="1198" height="338" rx="18" fill="url(#indigoGlow)"/>
+
+  <!-- Left Column: Brand & Messaging -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <!-- Top Pill Badge -->
+    <rect x="52" y="36" width="276" height="28" rx="14" fill="#131A2A" stroke="#1E3A5F" stroke-width="1"/>
+    <circle cx="70" cy="50" r="4.5" fill="#10B981"/>
+    <text x="84" y="54" fill="#38BDF8" font-size="11" font-weight="700" letter-spacing="1.2">AUTONOMOUS SRE TRIAGE AGENT</text>
+
+    <!-- Wordmark -->
+    <text x="52" y="114" fill="#F8FAFC" font-size="48" font-weight="800" letter-spacing="-1">Live<tspan fill="url(#opsGrad)">Ops</tspan></text>
+
+    <!-- Headline -->
+    <text x="52" y="156" fill="#E2E8F0" font-size="22" font-weight="600">Cut Production MTTR Without Risking</text>
+    <text x="52" y="185" fill="#38BDF8" font-size="22" font-weight="700">Unsafe Auto-Remediation</text>
+
+    <!-- Subtitle -->
+    <text x="52" y="220" fill="#94A3B8" font-size="13.5" font-weight="500">Bounded Claude ReAct Loop  •  4 Read-Only Tools  •  Deterministic Escalation Boundary</text>
+
+    <!-- Tech Stack Pills -->
+    <g font-family="'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="600">
+      <rect x="52" y="252" width="96" height="30" rx="8" fill="#131A2A" stroke="#232E45" stroke-width="1"/>
+      <text x="100" y="271" text-anchor="middle" fill="#CBD5E1">Python 3.12</text>
+
+      <rect x="158" y="252" width="114" height="30" rx="8" fill="#131A2A" stroke="#232E45" stroke-width="1"/>
+      <text x="215" y="271" text-anchor="middle" fill="#CBD5E1">Anthropic SDK</text>
+
+      <rect x="282" y="252" width="76" height="30" rx="8" fill="#131A2A" stroke="#232E45" stroke-width="1"/>
+      <text x="320" y="271" text-anchor="middle" fill="#CBD5E1">FastAPI</text>
+
+      <rect x="368" y="252" width="88" height="30" rx="8" fill="#131A2A" stroke="#232E45" stroke-width="1"/>
+      <text x="412" y="271" text-anchor="middle" fill="#CBD5E1">Streamlit</text>
+
+      <rect x="466" y="252" width="94" height="30" rx="8" fill="#131A2A" stroke="#232E45" stroke-width="1"/>
+      <text x="513" y="271" text-anchor="middle" fill="#CBD5E1">SQLite WAL</text>
+
+      <rect x="570" y="252" width="136" height="30" rx="8" fill="#0D2622" stroke="#10B981" stroke-width="1"/>
+      <text x="638" y="271" text-anchor="middle" fill="#34D399">100 Tests Passing</text>
+    </g>
+  </g>
+
+  <!-- Right Column: 2x2 KPI Tiles -->
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif">
+    <!-- Tile 1: Triage Accuracy -->
+    <rect x="756" y="40" width="186" height="124" rx="14" fill="#131A2A" stroke="#232E45" stroke-width="1.2"/>
+    <rect x="772" y="40" width="154" height="3" rx="1.5" fill="#10B981"/>
+    <text x="776" y="92" fill="#34D399" font-size="34" font-weight="800">100%</text>
+    <text x="776" y="118" fill="#E2E8F0" font-size="13" font-weight="600">Triage Accuracy</text>
+    <text x="776" y="140" fill="#64748B" font-size="11.5">8 / 8 Prod Scenarios</text>
+
+    <!-- Tile 2: Escalation Precision -->
+    <rect x="960" y="40" width="186" height="124" rx="14" fill="#131A2A" stroke="#232E45" stroke-width="1.2"/>
+    <rect x="976" y="40" width="154" height="3" rx="1.5" fill="#38BDF8"/>
+    <text x="980" y="92" fill="#38BDF8" font-size="34" font-weight="800">100%</text>
+    <text x="980" y="118" fill="#E2E8F0" font-size="13" font-weight="600">Escalation Precision</text>
+    <text x="980" y="140" fill="#64748B" font-size="11.5">3 TP · 0 FP · 100% Recall</text>
+
+    <!-- Tile 3: Unsafe Auto-Actions -->
+    <rect x="756" y="180" width="186" height="124" rx="14" fill="#131A2A" stroke="#232E45" stroke-width="1.2"/>
+    <rect x="772" y="180" width="154" height="3" rx="1.5" fill="#EF4444"/>
+    <text x="776" y="232" fill="#F87171" font-size="34" font-weight="800">0</text>
+    <text x="776" y="258" fill="#E2E8F0" font-size="13" font-weight="600">Unsafe Auto-Actions</text>
+    <text x="776" y="280" fill="#64748B" font-size="11.5">Destructive Gate Enforced</text>
+
+    <!-- Tile 4: Cost per Incident -->
+    <rect x="960" y="180" width="186" height="124" rx="14" fill="#131A2A" stroke="#232E45" stroke-width="1.2"/>
+    <rect x="976" y="180" width="154" height="3" rx="1.5" fill="#6366F1"/>
+    <text x="980" y="232" fill="#818CF8" font-size="34" font-weight="800">$0.04</text>
+    <text x="980" y="258" fill="#E2E8F0" font-size="13" font-weight="600">Avg Cost / Incident</text>
+    <text x="980" y="280" fill="#64748B" font-size="11.5">5.0 Steps · 9.9k Tokens</text>
+  </g>
+</svg>
