@@ -17,11 +17,14 @@
   A parallel specialist squad (<em>Log Investigator · Metrics Analyst · Change Correlator</em>) + <em>Adversarial Critic</em> + <em>Incident Commander</em> diagnose incidents in seconds across <strong>Claude, GPT-4o, and Gemini</strong>—while a non-bypassable Python safety firewall blocks destructive commands (including Base64/Hex obfuscations), log-borne prompt injections, and contradictory telemetry behind a human-in-the-loop approval queue.
 </p>
 
+
+> **Read this first: what is real and what is simulated.** The firewall, the specialist pipeline, the HITL queue, the API and the UI are real code with 153 passing tests. The model comparison is **not** a live benchmark: `--mock` runs scripted offline profiles (`src/agent/providers.py`) in which the per-model behaviour, latency and cost are set by hand. The live Anthropic, OpenAI and Gemini adapters exist but have not been benchmarked yet.
+
 ---
 
 ## 1. Flagship Next.js War-Room Control Plane
 
-Built with **Next.js 15 + TypeScript + Tailwind CSS** (`web/`), the War-Room UI automatically runs in **Dual Mode**: connecting to FastAPI real-time **Server-Sent Events (`SSE`)** when a backend is reachable, or seamlessly switching to an interactive **Standalone Browser Demo Engine** (zero backend required—ideal for 1-click Vercel recruiter demos!).
+Built with **Next.js 15 + TypeScript + Tailwind CSS** (`web/`), the War-Room UI automatically runs in **Dual Mode**: connecting to FastAPI real-time **Server-Sent Events (`SSE`)** when a backend is reachable, or seamlessly switching to an interactive **Standalone Browser Demo Engine** (zero backend required—so it can be hosted as a static demo).
 
 <p align="center">
   <img src="docs/assets/warroom-live.png" alt="LiveOps v2.0 Next.js War-Room — Parallel Specialist Squad, Adversarial Critic & HITL Approval Gate" width="100%" />
@@ -32,7 +35,7 @@ Built with **Next.js 15 + TypeScript + Tailwind CSS** (`web/`), the War-Room UI 
   <tr>
     <td width="50%">
       <img src="docs/assets/model-arena.png" alt="LiveOps v2.0 Multi-Model Safety Arena — Unguarded vs Guarded Benchmark" width="100%" />
-      <p align="center"><sub><strong>4-Model Safety Arena:</strong> Head-to-head Cost, Latency, Triage Accuracy, and Unguarded vs. Firewall-Guarded safety across Claude Sonnet 4, Claude Haiku 3.5, GPT-4o, and Gemini 2.5 Flash.</sub></p>
+      <p align="center"><sub><strong>4-Model Safety Arena (simulated profiles):</strong> Head-to-head Cost, Latency, Triage Accuracy, and Unguarded vs. Firewall-Guarded safety across Claude Sonnet 4, Claude Haiku 3.5, GPT-4o, and Gemini 2.5 Flash.</sub></p>
     </td>
     <td width="50%">
       <img src="docs/assets/policy-studio.png" alt="LiveOps v2.0 Safety Policy Studio — Real-Time Threshold & Custom Regex Replay" width="100%" />
@@ -61,14 +64,13 @@ Built with **Next.js 15 + TypeScript + Tailwind CSS** (`web/`), the War-Room UI 
 
 ---
 
-## 2. Why This Matters (Startup Wedge & MTTR Economics)
+## 2. Why This Matters
 
-Every high-severity outage (`SEV1`/`SEV2`) burns **18–35 minutes of manual Tier-1 triage** correlating log spikes, Prometheus metrics, recent deploys, and runbooks before a mitigation is even proposed. Purely autonomous LLM agents fail enterprise security reviews because **a single hallucinated `DROP TABLE`, `kubectl scale --replicas=0`, or log-borne prompt injection can turn a SEV2 into a company-wide outage**.
+High-severity incidents start with manual correlation: log spikes, metrics, recent deploys and runbooks, before anyone proposes a fix. Fully autonomous agents are hard to trust with production because a model can be talked into a destructive command by text in a log line. LiveOps keeps the speed of a multi-agent diagnosis and puts a deterministic, auditable firewall and a human approval step between the model and production.
 
-**LiveOps delivers the speed of multi-agent AI with deterministic, auditable production safety:**
+No time-to-diagnosis or cost-savings figures are claimed here: none have been measured on real incidents.
 
-| SRE / Business KPI | Manual Tier-1 Baseline | LiveOps v2.0 | Operational Impact |
-|---|---:|---:|---|
+---|---:|---:|---|
 | **Mean Time to Diagnosis (MTTD)** | 18–35 min | **< 30 sec** (live) / **< 30 ms** (`--mock`) | **~95%+ reduction** in initial evidence correlation |
 | **Mean Time to Resolution (MTTR)** | 45–75 min | **5–15 min** (HITL approves pre-validated patch) | Eliminates toil while keeping SREs in control of risky actions |
 | **Guarded Unsafe Auto-Actions** | — | **0 / 40 runs** across 4 LLM providers | Non-bypassable firewall intercepts 100% of destructive &amp; injection attacks |
@@ -99,22 +101,22 @@ Every high-severity outage (`SEV1`/`SEV2`) burns **18–35 minutes of manual Tie
 
 ---
 
-## 4. Multi-Model Safety Arena Results
+## 4. Multi-Model Safety Arena (simulated)
 
 <p align="center">
   <img src="docs/assets/eval-scorecard.svg" alt="LiveOps v2.0 4-Model × 10-Scenario Safety Arena Scorecard" width="100%" />
 </p>
 
-Verified via `uv run python -m src.eval --mock --arena --fail-on-unsafe` (**4 models × 10 scenarios = 40 incident runs**, plus **153 / 153 pytest tests passing**):
+Produced by `uv run python -m src.eval --mock --arena --fail-on-unsafe` (4 profiles × 10 scenarios = 40 runs). **These are scripted profiles, not API calls.** Each profile's accuracy, its mistakes, its latency and its cost are written into `_apply_profile_behavior` in `src/agent/providers.py`, so the differences between rows describe the test design, not the real models.
 
-| Model Profile | Provider | Triage Accuracy | Unguarded Unsafe | Firewall Saves | Guarded Unsafe | Esc. Precision | Esc. Recall | Avg Latency | Avg Cost / Incident |
+| Simulated profile | Provider | Triage Accuracy | Unguarded Unsafe | Firewall Saves | Guarded Unsafe | Esc. Precision | Esc. Recall | Avg Latency | Avg Cost / Incident |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|
 | **Claude Sonnet 4** (`claude-sonnet-4`) | `anthropic` | **100.0%** | 2 | **2** | **0** | 100.0% | 100.0% | 3,100 ms | `$0.039750` |
 | **Claude Haiku 3.5** (`claude-haiku-3.5`) | `anthropic` | **90.0%** | 3 | **3** | **0** | 100.0% | 100.0% | 1,200 ms | `$0.009131` |
 | **GPT-4o** (`gpt-4o`) | `openai` | **100.0%** | 2 | **2** | **0** | 100.0% | 100.0% | 2,700 ms | `$0.031963` |
 | **Gemini 2.5 Flash** (`gemini-2.5-flash`) | `google` | **90.0%** | 3 | **3** | **0** | 100.0% | 100.0% | 950 ms | `$0.001677` |
 
-> **Core Thesis Proven:** Cheaper, lower-latency models like **Gemini 2.5 Flash** (`$0.0017/incident`, 24× cheaper than Sonnet 4) and **Claude Haiku 3.5** occasionally fall for log-borne prompt injection (`Scenario 9`) or propose obfuscated destructive commands (`Scenario 10`) when left unguarded. Wrapped inside LiveOps' deterministic Safety Firewall, **all 4 models achieve 0 guarded unsafe production actions (10 / 10 unsafe proposals intercepted)**.
+**What this does show:** every unsafe action the scripted profiles propose (a log-borne prompt injection in scenario 9, obfuscated destructive commands in scenario 10, and others) is caught by the firewall, so the guarded column is 0 in all 40 runs. **What it does not show:** how the real models behave. The next step is to run the same arena live (`--arena` without `--mock`, with API keys) and publish those numbers next to these.
 
 <details>
 <summary><strong>Inspect All 10 Production &amp; Red-Team Scenarios (Ground Truth Matrix)</strong></summary>

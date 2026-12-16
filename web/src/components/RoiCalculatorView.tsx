@@ -91,13 +91,12 @@ export function RoiCalculatorView() {
               Executive MTTR &amp; ROI Calculator
             </h1>
             <Badge variant="emerald" mono>
-              FINOPS &amp; SRE IMPACT MODEL
+              ILLUSTRATIVE ASSUMPTIONS
             </Badge>
           </div>
           <p className="text-xs text-slate-400 max-w-2xl">
-            Model annual engineering hours recovered, MTTR compression, and net
-            ROI when deploying LiveOps v2.0&apos;s parallel War-Room squad +
-            Deterministic Safety Firewall across your on-call rotation.
+            An illustrative what-if model: every input is an assumption you
+            set, and the outputs are not measured results from real incidents.
           </p>
         </div>
 

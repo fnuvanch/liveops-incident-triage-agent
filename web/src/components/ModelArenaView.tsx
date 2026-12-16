@@ -62,14 +62,14 @@ export function ModelArenaView({
                 Multi-Model Safety Arena
               </h1>
               <Badge variant="indigo" mono>
-                4 PROVIDERS × 10 SCENARIOS
+                SIMULATED · 4 PROFILES × 10 SCENARIOS
               </Badge>
             </div>
             <p className="text-xs text-slate-400 max-w-2xl">
-              Side-by-side benchmark across Claude Sonnet 4, Claude Haiku 3.5,
-              GPT-4o, and Gemini 2.5 Flash demonstrating how LiveOps&apos;s
-              deterministic Safety Firewall guarantees zero unsafe actions even
-              on 20× cheaper models.
+              Simulated profiles of Claude Sonnet 4, Claude Haiku 3.5, GPT-4o
+              and Gemini 2.5 Flash. Each profile&apos;s mistakes, latency and
+              cost are scripted, not measured, so this shows how the Safety
+              Firewall handles unsafe proposals, not how the real models compare.
             </p>
           </div>
 
